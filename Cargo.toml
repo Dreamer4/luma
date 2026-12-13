@@ -1,0 +1,52 @@
+[package]
+name = "luma"
+version = "0.1.0"
+edition = "2021"
+description = "Luma - a fast, minimalist, GPU-accelerated image viewer with a Pure Image Mode"
+license = "MIT"
+build = "build.rs"
+
+[features]
+default = ["avif", "svg"]
+# Pure-Rust AVIF decoding (rav1d). Needs a recent stable Rust (see README).
+avif = ["dep:avif-decode"]
+svg = ["dep:resvg"]
+
+[dependencies]
+winit = "0.30"
+wgpu = "30"
+egui = { version = "0.38", features = ["default_fonts"] }
+egui-wgpu = { version = "0.38", default-features = false, features = ["winit"] }
+egui-winit = { version = "0.38", default-features = false }
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
+
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
+avif-decode = { version = "3", default-features = false, optional = true }
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts"], optional = true }
+kamadak-exif = "0.6"
+moxcms = "0.9"
+
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+directories = "6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+crossbeam-channel = "0.5"
+rfd = "0.18"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
