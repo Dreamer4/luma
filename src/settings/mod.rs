@@ -110,6 +110,8 @@ pub struct Settings {
     pub startup_mode: StartupMode,
     pub last_mode: ViewMode,
     pub hide_cursor: bool,
+    /// Esc closes the viewer when there is no fullscreen / Pure mode to leave.
+    pub esc_closes: bool,
     pub cursor_hide_secs: f32,
     pub auto_hide_controls: bool,
     pub controls_hide_secs: f32,
@@ -148,6 +150,7 @@ impl Default for Settings {
             startup_mode: StartupMode::Remember,
             last_mode: ViewMode::Normal,
             hide_cursor: true,
+            esc_closes: true,
             cursor_hide_secs: 2.0,
             auto_hide_controls: true,
             controls_hide_secs: 2.5,

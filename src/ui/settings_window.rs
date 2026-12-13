@@ -89,6 +89,9 @@ fn viewing(ui: &mut egui::Ui, s: &mut Settings) {
             }
         });
         ui.end_row();
+        ui.label("Esc");
+        ui.checkbox(&mut s.esc_closes, "Close Luma when nothing else to exit");
+        ui.end_row();
         ui.label("Fullscreen (F11)");
         egui::ComboBox::from_id_salt("fs").selected_text(match s.fullscreen_behavior {
             FullscreenBehavior::KeepMode => "Keep current mode",

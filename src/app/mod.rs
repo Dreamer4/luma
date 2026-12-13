@@ -332,6 +332,8 @@ impl App {
                     self.toggle_fullscreen();
                 } else if self.mode == ViewMode::Pure {
                     self.toggle_pure();
+                } else if self.settings.esc_closes {
+                    self.exiting = true;
                 }
             }
             Action::Prev => self.navigate(|v, g, d, s| v.step(-1, g, d, s)),

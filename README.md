@@ -1,43 +1,93 @@
+<div align="center">
+
+<img src="assets/luma-256.png" width="120" alt="Luma logo">
+
 # Luma
 
-A fast, minimalist, GPU-accelerated image viewer for Windows 10/11, written in Rust.
-Its defining feature is **Pure Image Mode**: press `Tab` and every piece of interface —
-title bar, borders, toolbars, overlays — disappears, leaving only the photograph.
+**A fast, GPU-accelerated image viewer for Windows. Press `Tab` and everything disappears. Only the photograph remains.**
 
-Formats: JPEG, PNG, WebP (incl. animated), AVIF, GIF (animated), BMP, TIFF, ICO, SVG.
-EXIF orientation, ICC → sRGB conversion, transparency (checkerboard) and animation are supported.
+[![Release](https://img.shields.io/github/v/release/YOUR-USERNAME/luma?style=for-the-badge&color=e0457b)](https://github.com/YOUR-USERNAME/luma/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/YOUR-USERNAME/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/YOUR-USERNAME/luma/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows11&logoColor=white)](#install)
+[![Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black)](https://www.rust-lang.org)
+[![License](https://img.shields.io/github/license/YOUR-USERNAME/luma?style=for-the-badge&color=3fb950)](LICENSE)
 
-## Viewing modes
+<img src="docs/banner.png" alt="Luma banner" width="100%">
 
-| Mode | What you see |
-|------|--------------|
-| **Normal** | Floating toolbar + info bar (auto-hide, fade in on mouse move), prev/next arrows, optional thumbnail browser |
-| **Clean** | Image only, native title bar |
-| **Pure Image** | Image only. No title bar, no borders, no overlays, no padding (window is fitted to the image aspect ratio) |
+</div>
 
-The UI never takes layout space — it floats above the image — so zoom and pan are untouched by mode switches.
-In Pure Image Mode you can still move the window (drag the image when it fits) and resize it from any edge.
+## Screenshots
 
-## Default shortcuts (all remappable in Settings → Keyboard)
+<table>
+<tr>
+<td width="50%"><b>Normal mode</b><br><img src="docs/screenshots/normal.png" alt="Normal mode"></td>
+<td width="50%"><b>Pure Image Mode</b><br><img src="docs/screenshots/pure.png" alt="Pure Image Mode"></td>
+</tr>
+<tr>
+<td width="50%"><b>Thumbnail browser</b><br><img src="docs/screenshots/thumbnails.png" alt="Thumbnail browser"></td>
+<td width="50%"><b>Settings and custom shortcuts</b><br><img src="docs/screenshots/settings.png" alt="Settings"></td>
+</tr>
+</table>
+
+## Install
+
+**Download** the latest build from the [Releases page](https://github.com/YOUR-USERNAME/luma/releases/latest):
+
+- `Luma-setup.exe`: installer with file associations
+- `Luma-portable-win64.zip`: unzip and run `luma.exe`
+
+Or build it yourself, see [Build](#build).
+
+## Features
+
+### Viewing
+- [x] **Pure Image Mode**: no title bar, borders, UI or padding; the window fits the image
+- [x] Normal, Clean and Pure modes; the image never moves when you switch
+- [x] Cursor-centred zoom, pan, fit window / width / height, 100%, rotate and flip
+- [x] Smooth, GPU-rendered scaling (bicubic zoom-in, trilinear + anisotropic zoom-out)
+- [x] Transparency checkerboard, EXIF orientation and ICC to sRGB colour conversion
+
+### Formats
+- [x] JPEG, PNG, WebP (including animated), GIF (animated), BMP, TIFF, ICO
+- [x] AVIF and SVG
+- [x] Very large images via a downscaled preview
+
+### Browsing
+- [x] Folder order that matches File Explorer; other sort orders in Settings
+- [x] Preloading of neighbouring images for instant navigation
+- [x] Animated thumbnail strip with mouse-wheel scrolling
+- [x] Drag and drop files or folders
+
+### Performance
+- [x] wgpu on DX12, Vulkan or OpenGL, with automatic fallback
+- [x] Two-tier cache: decoded images in RAM and textures on the GPU
+- [x] Zero CPU use while idle
+
+### Customisation
+- [x] Every shortcut is remappable
+- [x] Interface scale, accent colour and filtering options
+- [x] Settings stored as plain TOML
+
+## Shortcuts
+
+All shortcuts can be changed in **Settings → Keyboard**.
 
 | Key | Action | Key | Action |
 |-----|--------|-----|--------|
-| `Tab` | Toggle Pure Image Mode | `Left` / `Right` (`PgUp`/`PgDn`) | Previous / next image |
-| `Space` | Toggle interface (Normal ↔ Clean) | `Home` / `End` | First / last image |
-| `F11` | Fullscreen | `+` / `-` / wheel | Zoom (cursor-centred) |
-| `Esc` | Leave fullscreen, then Pure mode | `0` / `1` | Fit window / 100% |
+| `Tab` | Toggle Pure Image Mode | `Left` / `Right` | Previous / next image |
+| `Space` | Toggle interface | `Home` / `End` | First / last image |
+| `F11` | Fullscreen | `+` / `-` / wheel | Zoom |
+| `Esc` | Leave fullscreen, then Pure mode, then close | `0` / `1` | Fit window / 100% |
 | `W` / `H` | Fit width / height | `R` / `Shift+R` | Rotate cw / ccw |
 | `F` / `Shift+F` | Flip horizontal / vertical | `T` | Thumbnail browser |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open image / folder | `Ctrl+,` | Settings |
 | `F5` | Reload folder | `Ctrl+Q` / `Ctrl+W` | Quit |
 
-Mouse: wheel = zoom, drag = pan (or move the window when the image fits), double-click = fullscreen
-(configurable: zoom), middle-click = toggle fit / 100%. Drag & drop files or folders onto the window.
+Mouse: wheel zooms, drag pans (or moves the window when the image fits), double-click toggles fullscreen, middle-click toggles fit / 100%.
 
 ## Build
 
-Requirements: a recent stable Rust (**1.98+** when the default `avif` feature is on) and, on Windows,
-the MSVC build tools (`rustup default stable-x86_64-pc-windows-msvc`).
+You need a recent stable Rust (**1.98+** with the default `avif` feature), the MSVC build tools and [NASM](https://www.nasm.us) (`winget install NASM.NASM`) for AVIF decoding.
 
 ```powershell
 cargo run --release -- "C:\Pictures\photo.jpg"
@@ -47,21 +97,13 @@ cargo build --release            # target\release\luma.exe
 iscc installer\luma.iss          # dist\Luma-setup.exe (Inno Setup 6)
 ```
 
-`cargo build --release --no-default-features` builds without AVIF/SVG (smaller, older toolchains).
-The GitHub Actions workflow in `.github/workflows/release.yml` builds the exe, portable zip and installer on a Windows runner.
-
-Release profile: fat LTO, one codegen unit, `panic = "abort"`, stripped.
-
-Settings live in `%APPDATA%\Luma\Luma\config\settings.toml`; logs in release builds go to `luma.log` next to it.
-Portable use: the settings file location is fixed; delete it to reset.
+`cargo build --release --no-default-features` builds without AVIF and SVG (smaller, no NASM needed).
+Settings live in `%APPDATA%\Luma\Luma\config\settings.toml`; delete the file to reset.
 
 ## Documentation
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, rendering pipeline, borderless
-window implementation, GPU resource management, roadmap and known limitations.
+[Architecture, rendering pipeline and known limitations](docs/ARCHITECTURE.md)
 
-## Notes on folder order and Pure mode
+## License
 
-- **Folder order** (Settings → Viewing): "Name" uses the same natural comparison as File Explorer (`StrCmpLogicalW` on Windows). If your Explorer window is sorted by date or size, pick the matching option.
-- Entering Pure Image Mode keeps the image at the same on-screen size and position when "Fit to window" is active; leaving it restores the previous window.
-- The thumbnail strip scrolls with the mouse wheel and animates selection and hover.
+[MIT](LICENSE)

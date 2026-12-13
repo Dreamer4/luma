@@ -97,7 +97,7 @@ impl Action {
         match self {
             Action::TogglePure => "Pure Image Mode",
             Action::ToggleFullscreen => "Fullscreen",
-            Action::Escape => "Exit Pure / fullscreen",
+            Action::Escape => "Exit Pure / fullscreen / close",
             Action::Prev => "Previous image",
             Action::Next => "Next image",
             Action::First => "First image",
