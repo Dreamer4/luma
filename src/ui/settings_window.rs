@@ -17,7 +17,7 @@ pub fn show(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
     }
     let mut open = true;
     let before = f.settings.clone();
-    egui::Window::new("Settings").order(egui::Order::Tooltip).default_pos(egui::pos2(24.0, super::BAR_H + 16.0)).constrain(true).open(&mut open).collapsible(false).resizable(true).default_width(460.0).default_height(460.0).show(ctx, |ui| {
+    egui::Window::new("Settings").order(egui::Order::Foreground).default_pos(egui::pos2(24.0, super::BAR_H + 16.0)).constrain(true).open(&mut open).collapsible(false).resizable(true).default_width(460.0).default_height(460.0).show(ctx, |ui| {
         ui.horizontal(|ui| {
             for (tab, label) in [(Tab::Appearance, "Appearance"), (Tab::Viewing, "Viewing"), (Tab::Performance, "Performance"), (Tab::Keyboard, "Keyboard")] {
                 ui.selectable_value(&mut st.tab, tab, label);

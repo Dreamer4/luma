@@ -6,11 +6,11 @@
 
 **A fast, GPU-accelerated image viewer for Windows. Press `Tab` and everything disappears. Only the photograph remains.**
 
-[![Release](https://img.shields.io/github/v/release/YOUR-USERNAME/luma?style=for-the-badge&color=e0457b)](https://github.com/YOUR-USERNAME/luma/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/YOUR-USERNAME/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/YOUR-USERNAME/luma/releases)
+[![Release](https://img.shields.io/github/v/release/Dreamer4/luma?style=for-the-badge&color=e0457b)](https://github.com/Dreamer4/luma/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Dreamer4/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/Dreamer4/luma/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows11&logoColor=white)](#install)
 [![Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black)](https://www.rust-lang.org)
-[![License](https://img.shields.io/github/license/YOUR-USERNAME/luma?style=for-the-badge&color=3fb950)](LICENSE)
+[![License](https://img.shields.io/github/license/Dreamer4/luma?style=for-the-badge&color=3fb950)](LICENSE)
 
 <img src="docs/banner.png" alt="Luma banner" width="100%">
 
@@ -31,7 +31,7 @@
 
 ## Install
 
-**Download** the latest build from the [Releases page](https://github.com/YOUR-USERNAME/luma/releases/latest):
+**Download** the latest build from the [Releases page](https://github.com/Dreamer4/luma/releases/latest):
 
 - `Luma-setup.exe`: installer with file associations
 - `Luma-portable-win64.zip`: unzip and run `luma.exe`

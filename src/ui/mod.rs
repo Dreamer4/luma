@@ -222,7 +222,7 @@ fn status_messages(ctx: &Context, f: &mut FrameCtx, screen: Rect, has_image: boo
 }
 
 fn bar_ui(ctx: &Context, id: &str, anchor: Align2, size: Vec2, alpha: f32, fill: Color32, add: impl FnOnce(&mut egui::Ui, Rect)) {
-    egui::Area::new(Id::new(id)).order(Order::Foreground).anchor(anchor, vec2(0.0, 0.0)).show(ctx, |ui| {
+    egui::Area::new(Id::new(id)).order(Order::Middle).anchor(anchor, vec2(0.0, 0.0)).show(ctx, |ui| {
         ui.set_opacity(alpha);
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         ui.painter().rect_filled(rect, 0.0, fill);
@@ -281,7 +281,7 @@ fn side_arrows(ctx: &Context, f: &mut FrameCtx, screen: Rect, alpha: f32) {
     let accent = theme::accent(f.settings);
     for (left, icon, action) in [(true, Icon::Prev, Action::Prev), (false, Icon::Next, Action::Next)] {
         let pos = if left { pos2(screen.left() + 14.0, screen.center().y - 24.0) } else { pos2(screen.right() - 62.0, screen.center().y - 24.0) };
-        egui::Area::new(Id::new(("arrow", left))).order(Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        egui::Area::new(Id::new(("arrow", left))).order(Order::Middle).fixed_pos(pos).show(ctx, |ui| {
             ui.set_opacity(alpha);
             let (rect, resp) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
             let fill = if resp.hovered() { Color32::from_black_alpha(150) } else { Color32::from_black_alpha(70) };
@@ -315,7 +315,7 @@ fn bottom_bar(ctx: &Context, st: &mut UiState, f: &mut FrameCtx, screen: Rect, a
     let exif = f.viewer.shown.as_ref().map(|i| i.meta.exif.clone()).unwrap_or_default();
     let accent = theme::accent(f.settings);
 
-    egui::Area::new(Id::new("bottom_bar")).order(Order::Foreground).anchor(Align2::LEFT_BOTTOM, vec2(0.0, 0.0)).show(ctx, |ui| {
+    egui::Area::new(Id::new("bottom_bar")).order(Order::Middle).anchor(Align2::LEFT_BOTTOM, vec2(0.0, 0.0)).show(ctx, |ui| {
         ui.set_opacity(alpha);
         let (rect, _) = ui.allocate_exact_size(vec2(screen.width(), height), Sense::hover());
         ui.painter().rect_filled(rect, 0.0, fill);
