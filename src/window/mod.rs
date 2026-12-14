@@ -9,10 +9,10 @@ use winit::window::{Fullscreen, ResizeDirection, Window};
 pub const RESIZE_BORDER: f64 = 6.0;
 
 /// Apply decorations for `mode`. Pure Image Mode has no title bar and no borders.
-pub fn apply_mode(window: &Window, mode: ViewMode) {
+pub fn apply_mode(window: &Window, mode: ViewMode, rounded: bool) {
     let pure = mode == ViewMode::Pure;
     window.set_decorations(!pure);
-    platform::set_borderless_chrome(window, pure);
+    platform::set_borderless_chrome(window, pure, rounded);
 }
 
 /// Windows may restore decorations on maximize/restore/DPI changes; enforce the mode.

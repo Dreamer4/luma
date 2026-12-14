@@ -96,6 +96,16 @@ impl Folder {
         self.index = current.and_then(|c| self.files.iter().position(|p| *p == c)).unwrap_or(0);
     }
 
+    /// Drop the current file from the list (after it was deleted); the next image (or the
+    /// previous one at the end) becomes current. Returns false when the folder is now empty.
+    pub fn remove_current(&mut self) -> bool {
+        if self.index < self.files.len() {
+            self.files.remove(self.index);
+        }
+        self.index = self.index.min(self.files.len().saturating_sub(1));
+        !self.files.is_empty()
+    }
+
     pub fn set_index(&mut self, i: usize) -> bool {
         if i < self.files.len() {
             self.index = i;

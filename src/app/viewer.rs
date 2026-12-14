@@ -235,6 +235,19 @@ impl Viewer {
         self.loading_since.is_some()
     }
 
+    /// The current image was deleted from disk: drop it from the list and show its neighbour.
+    pub fn after_delete(&mut self, gpu: &mut ImageRenderer, device: &wgpu::Device, settings: &Settings) {
+        if self.folder.remove_current() {
+            self.request_current(gpu, device, settings);
+        } else {
+            self.shown = None;
+            self.wanted = None;
+            self.anim = None;
+            self.error = None;
+            self.loading_since = None;
+        }
+    }
+
     pub fn refresh_folder(&mut self) {
         self.folder.refresh();
     }

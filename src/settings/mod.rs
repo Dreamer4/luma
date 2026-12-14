@@ -126,6 +126,8 @@ pub struct Settings {
     pub show_thumbnails: bool,
     /// Check GitHub for a newer release shortly after startup.
     pub check_updates: bool,
+    /// Rounded window corners in Pure Image Mode (Windows 11).
+    pub pure_rounded_corners: bool,
     pub wheel_zoom_speed: f32,
     // Performance
     pub ram_cache_mb: u32,
@@ -155,7 +157,7 @@ impl Default for Settings {
             esc_closes: true,
             cursor_hide_secs: 2.0,
             auto_hide_controls: true,
-            controls_hide_secs: 2.5,
+            controls_hide_secs: 1.5,
             reveal_on_move_in_pure: false,
             interpolation: Interpolation::Smooth,
             fullscreen_behavior: FullscreenBehavior::KeepMode,
@@ -166,6 +168,7 @@ impl Default for Settings {
             sort_order: SortOrder::Name,
             show_thumbnails: false,
             check_updates: true,
+            pure_rounded_corners: true,
             wheel_zoom_speed: 1.0,
             ram_cache_mb: 512,
             vram_cache_mb: 512,

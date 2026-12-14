@@ -91,6 +91,9 @@ fn viewing(ui: &mut egui::Ui, s: &mut Settings) {
             }
         });
         ui.end_row();
+        ui.label("Pure mode edges");
+        ui.checkbox(&mut s.pure_rounded_corners, "Rounded window corners (Windows 11)");
+        ui.end_row();
         ui.label("Esc");
         ui.checkbox(&mut s.esc_closes, "Close Luma when nothing else to exit");
         ui.end_row();
@@ -312,5 +315,5 @@ fn about(ui: &mut egui::Ui, st: &mut UiState, f: &mut FrameCtx) {
         }
     });
     ui.checkbox(&mut f.settings.check_updates, "Check automatically at startup");
-    ui.label(egui::RichText::new("The check contacts api.github.com only; nothing about you or your files is sent.").weak().small());
+    ui.label(egui::RichText::new("The check contacts github.com only; nothing about you or your files is sent.").weak().small());
 }

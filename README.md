@@ -46,6 +46,8 @@ Or build it yourself, see [Build](#build).
 
 ### Viewing
 - [x] **Pure Image Mode**: no title bar, borders, UI or padding; the window fits the image
+- [x] Optional rounded window corners in Pure mode (Settings → Viewing)
+- [x] "Pin on top" button keeps the window above all other windows
 - [x] Normal, Clean and Pure modes; the image never moves when you switch
 - [x] In Pure mode, faint minimise / maximise / close buttons fade in when you move the mouse and turn solid under the pointer
 - [x] Pure mode keeps your image the same size when you enter it, and you can still drag, resize from any edge or press `Esc` to close
@@ -61,6 +63,7 @@ Or build it yourself, see [Build](#build).
 - [x] Very large images via a downscaled preview
 
 ### Browsing
+- [x] `Delete` moves the current image to the Recycle Bin and shows the next one
 - [x] Folder order that matches File Explorer; other sort orders in Settings
 - [x] Preloading of neighbouring images for instant navigation
 - [x] Smooth, animated thumbnail strip with mouse-wheel scrolling and hover / selection effects
@@ -93,6 +96,7 @@ All shortcuts can be changed in **Settings → Keyboard**.
 | `F` / `Shift+F` | Flip horizontal / vertical | `T` | Thumbnail browser |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open image / folder | `Ctrl+,` | Settings |
 | `F5` | Reload folder | `Ctrl+Q` / `Ctrl+W` | Quit |
+| `Delete` | Move image to Recycle Bin | | |
 
 Mouse: wheel zooms, drag pans (or moves the window when the image fits), double-click toggles fullscreen, middle-click toggles fit / 100%.
 

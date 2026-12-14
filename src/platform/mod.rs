@@ -16,11 +16,11 @@ pub fn set_dark_title_bar(window: &Window, dark: bool) {
 
 /// Remove the 1px DWM accent border and rounded corners while in Pure Image Mode so the
 /// photograph reaches the very edge of the window; restore them otherwise.
-pub fn set_borderless_chrome(window: &Window, pure: bool) {
+pub fn set_borderless_chrome(window: &Window, pure: bool, rounded: bool) {
     #[cfg(windows)]
-    windows::set_borderless_chrome(window, pure);
+    windows::set_borderless_chrome(window, pure, rounded);
     #[cfg(not(windows))]
-    let _ = (window, pure);
+    let _ = (window, pure, rounded);
 }
 
 /// File-name ordering identical to Windows Explorer's "Name" sort
@@ -42,4 +42,18 @@ pub fn system_ui_font() -> Option<Vec<u8>> {
     }
     #[cfg(not(windows))]
     None
+}
+
+/// Move a file to the Recycle Bin using the system's standard confirmation dialog.
+/// `Ok(true)` = deleted, `Ok(false)` = the user cancelled.
+pub fn delete_to_recycle_bin(window: &Window, path: &std::path::Path) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        return windows::delete_to_recycle_bin(window, path);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        trash::delete(path).map(|_| true).map_err(|e| e.to_string())
+    }
 }

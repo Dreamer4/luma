@@ -62,6 +62,7 @@ pub struct App {
     dirty_since: Option<Instant>,
     initial_path: Option<PathBuf>,
     initial_sized: bool,
+    pinned: bool,
     last_frame: Instant,
     exiting: bool,
 }
@@ -95,6 +96,7 @@ impl App {
             dirty_since: None,
             initial_path,
             initial_sized: false,
+            pinned: false,
             last_frame: Instant::now(),
             exiting: false,
             settings,
@@ -189,7 +191,7 @@ impl App {
             window.theme(),
             Some(max_side as usize),
         );
-        window::apply_mode(&window, self.mode);
+        window::apply_mode(&window, self.mode, self.settings.pure_rounded_corners);
         crate::platform::set_dark_title_bar(&window, self.settings.theme == crate::settings::Theme::Dark);
         Ok(Gfx { window, painter, state, ctx, rs, first_frame_done: false })
     }
@@ -248,7 +250,7 @@ impl App {
         }
         let was_pure = self.mode == ViewMode::Pure;
         self.mode = new;
-        window::apply_mode(&window, new);
+        window::apply_mode(&window, new, self.settings.pure_rounded_corners);
         if remember {
             self.settings.last_mode = new;
             self.mark_dirty();
@@ -308,6 +310,30 @@ impl App {
         let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
         window.set_outer_position(PhysicalPosition::new((cx - (w + ex) / 2.0).round() as i32, (cy - (h + ey) / 2.0).round() as i32));
         self.viewer.view.apply_fit(crate::image::view::Fit::Window, egui::vec2(w as f32, h as f32), true, true);
+        window.request_redraw();
+    }
+
+    /// Delete the current image with the system's own dialog ("Are you sure you want to move
+    /// this file to the Recycle Bin?" on Windows), then show the next one.
+    fn delete_current_image(&mut self) {
+        let Some(path) = self.viewer.folder.current().map(|p| p.to_path_buf()) else { return };
+        let Some(gfx) = &self.gfx else { return };
+        let window = gfx.window.clone();
+        let rs = gfx.rs.clone();
+        match crate::platform::delete_to_recycle_bin(&window, &path) {
+            Ok(false) => {} // cancelled in the dialog
+            Ok(true) => {
+                Self::with_gpu(&rs, |gpu, dev, _| self.viewer.after_delete(gpu, dev, &self.settings));
+                if self.viewer.folder.is_empty() {
+                    window.set_title("Luma Image Viewer");
+                }
+                self.viewer.just_changed = true;
+            }
+            Err(e) => {
+                tracing::warn!("delete failed: {e}");
+                self.viewer.error = Some(format!("Could not delete: {e}"));
+            }
+        }
         window.request_redraw();
     }
 
@@ -442,6 +468,7 @@ impl App {
                 self.mark_dirty();
             }
             Action::Refresh => self.viewer.refresh_folder(),
+            Action::Delete => self.delete_current_image(),
             Action::Quit => self.exiting = true,
         }
         window.request_redraw();
@@ -466,6 +493,12 @@ impl App {
             }
             Command::FitWindowToImage => self.size_window_to_image(true),
             Command::CheckUpdate => self.start_update_check(),
+            Command::TogglePin => {
+                self.pinned = !self.pinned;
+                if let Some(g) = &self.gfx {
+                    g.window.set_window_level(if self.pinned { winit::window::WindowLevel::AlwaysOnTop } else { winit::window::WindowLevel::Normal });
+                }
+            }
             Command::Minimize => {
                 if let Some(g) = &self.gfx {
                     g.window.set_minimized(true);
@@ -488,6 +521,7 @@ impl App {
         let Some(gfx) = &mut self.gfx else { return };
         theme::apply(&gfx.ctx, &self.settings);
         crate::platform::set_dark_title_bar(&gfx.window, self.settings.theme == crate::settings::Theme::Dark);
+        crate::platform::set_borderless_chrome(&gfx.window, self.mode == ViewMode::Pure, self.settings.pure_rounded_corners);
         self.viewer.ram.set_budget((self.settings.ram_cache_mb as usize) << 20);
         let max_side = gfx.rs.device.limits().max_texture_dimension_2d;
         self.viewer.set_limits(max_side, &self.settings);
@@ -607,6 +641,7 @@ impl App {
                 mode: self.mode,
                 fullscreen: window.fullscreen().is_some(),
                 can_fit_window: can_fit,
+                pinned: self.pinned,
                 pointer_idle: idle,
                 resize_cursor: self.resize_dir.map(window::cursor_for),
                 cmds: &mut cmds,

@@ -2,7 +2,6 @@
 
 use std::sync::{Arc, Mutex};
 
-pub const REPO: &str = "Dreamer4/luma";
 pub const REPO_URL: &str = "https://github.com/Dreamer4/luma";
 pub const RELEASES_URL: &str = "https://github.com/Dreamer4/luma/releases/latest";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -36,35 +35,37 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
-#[derive(serde::Deserialize)]
-struct Release {
-    tag_name: String,
-    html_url: String,
-    #[serde(default)]
-    assets: Vec<Asset>,
-}
-
-#[derive(serde::Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-}
-
+/// GitHub's API is rate-limited per IP (403 on shared networks and VPNs), so instead follow the
+/// public `/releases/latest` redirect, which points at `/releases/tag/<tag>`.
 fn fetch() -> Result<UpdateState, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let mut resp = ureq::get(&url)
-        .header("User-Agent", concat!("Luma/", env!("CARGO_PKG_VERSION")))
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::StatusCode(404) => "No release has been published yet".to_string(),
-            e => e.to_string(),
-        })?;
-    let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    let rel: Release = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    if is_newer(&rel.tag_name, VERSION) {
-        let download = rel.assets.iter().find(|a| a.name.eq_ignore_ascii_case("Luma-setup.exe")).map(|a| a.browser_download_url.clone());
-        Ok(UpdateState::Available { version: rel.tag_name.trim_start_matches(['v', 'V']).to_string(), page: rel.html_url, download })
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .user_agent(concat!("Luma/", env!("CARGO_PKG_VERSION")))
+        .timeout_global(Some(std::time::Duration::from_secs(15)))
+        .build()
+        .into();
+    let resp = agent.get(RELEASES_URL).call().map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    if !(300..400).contains(&status) {
+        return Err(format!("unexpected response (HTTP {status})"));
+    }
+    let location = resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("no redirect from GitHub")?
+        .to_string();
+    let Some((_, tag)) = location.rsplit_once("/releases/tag/") else {
+        return Err("No release has been published yet".into());
+    };
+    let tag = tag.trim_end_matches('/').to_string();
+    if is_newer(&tag, VERSION) {
+        Ok(UpdateState::Available {
+            version: tag.trim_start_matches(['v', 'V']).to_string(),
+            page: format!("{REPO_URL}/releases/tag/{tag}"),
+            download: Some(format!("{REPO_URL}/releases/download/{tag}/Luma-setup.exe")),
+        })
     } else {
         Ok(UpdateState::UpToDate)
     }

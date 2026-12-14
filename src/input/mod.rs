@@ -32,6 +32,7 @@ pub enum Action {
     Settings,
     ToggleThumbnails,
     Refresh,
+    Delete,
     Quit,
 }
 
@@ -60,6 +61,7 @@ impl Action {
         Action::Settings,
         Action::ToggleThumbnails,
         Action::Refresh,
+        Action::Delete,
         Action::Quit,
     ];
 
@@ -89,6 +91,7 @@ impl Action {
             Action::Settings => "Settings",
             Action::ToggleThumbnails => "ToggleThumbnails",
             Action::Refresh => "Refresh",
+            Action::Delete => "Delete",
             Action::Quit => "Quit",
         }
     }
@@ -118,6 +121,7 @@ impl Action {
             Action::Settings => "Settings",
             Action::ToggleThumbnails => "Thumbnail browser",
             Action::Refresh => "Reload folder",
+            Action::Delete => "Delete image (Recycle Bin)",
             Action::Quit => "Quit",
         }
     }
@@ -147,6 +151,7 @@ impl Action {
             Action::Settings => &["Ctrl+Comma"],
             Action::ToggleThumbnails => &["T"],
             Action::Refresh => &["F5"],
+            Action::Delete => &["Delete"],
             Action::Quit => &["Ctrl+Q", "Ctrl+W"],
         }
     }

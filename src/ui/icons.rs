@@ -12,6 +12,7 @@ pub enum Icon {
     FlipH,
     Fit,
     FitWindow,
+    Pin,
     Actual,
     Grid,
     Fullscreen,
@@ -68,6 +69,10 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
             line(&[(9.0, 20.0), (4.0, 20.0), (4.0, 15.0)]);
             p.rect_stroke(Rect::from_two_pos(pt(8.5, 8.5), pt(15.5, 15.5)), 1.0 * s, stroke, StrokeKind::Middle);
+        }
+        Icon::Pin => {
+            closed(&[(9.0, 3.5), (15.0, 3.5), (15.0, 9.0), (18.0, 13.0), (6.0, 13.0), (9.0, 9.0)]);
+            line(&[(12.0, 13.0), (12.0, 21.0)]);
         }
         Icon::FitWindow => {
             p.rect_stroke(Rect::from_two_pos(pt(2.5, 4.0), pt(21.5, 20.0)), 2.5 * s, stroke, StrokeKind::Middle);
