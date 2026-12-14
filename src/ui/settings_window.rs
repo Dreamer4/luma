@@ -9,6 +9,7 @@ pub enum Tab {
     Viewing,
     Performance,
     Keyboard,
+    About,
 }
 
 pub fn show(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
@@ -19,7 +20,7 @@ pub fn show(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
     let before = f.settings.clone();
     egui::Window::new("Settings").order(egui::Order::Foreground).default_pos(egui::pos2(24.0, super::BAR_H + 16.0)).constrain(true).open(&mut open).collapsible(false).resizable(true).default_width(460.0).default_height(460.0).show(ctx, |ui| {
         ui.horizontal(|ui| {
-            for (tab, label) in [(Tab::Appearance, "Appearance"), (Tab::Viewing, "Viewing"), (Tab::Performance, "Performance"), (Tab::Keyboard, "Keyboard")] {
+            for (tab, label) in [(Tab::Appearance, "Appearance"), (Tab::Viewing, "Viewing"), (Tab::Performance, "Performance"), (Tab::Keyboard, "Keyboard"), (Tab::About, "About")] {
                 ui.selectable_value(&mut st.tab, tab, label);
             }
         });
@@ -29,6 +30,7 @@ pub fn show(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
             Tab::Viewing => viewing(ui, f.settings),
             Tab::Performance => performance(ui, f),
             Tab::Keyboard => keyboard(ui, st, f),
+            Tab::About => about(ui, st, f),
         });
     });
     if !open {
@@ -227,4 +229,88 @@ fn keyboard(ui: &mut egui::Ui, st: &mut UiState, f: &mut FrameCtx) {
             ui.end_row();
         }
     });
+}
+
+fn about(ui: &mut egui::Ui, st: &mut UiState, f: &mut FrameCtx) {
+    use crate::update::{self, UpdateState};
+    let accent = super::theme::accent(f.settings);
+    ui.add_space(6.0);
+    ui.vertical_centered(|ui| {
+        ui.heading("Luma");
+        ui.label(format!("Version {}", update::VERSION));
+        ui.label(egui::RichText::new("A fast, GPU-accelerated image viewer").weak());
+    });
+    ui.add_space(10.0);
+    ui.separator();
+
+    egui::Grid::new("about_grid").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+        ui.label("GitHub");
+        if ui.link(update::REPO_URL).clicked() {
+            update::open_url(update::REPO_URL);
+        }
+        ui.end_row();
+        ui.label("Releases");
+        if ui.link("Download page").clicked() {
+            update::open_url(update::RELEASES_URL);
+        }
+        ui.end_row();
+        ui.label("Report a problem");
+        let issues = format!("{}/issues", update::REPO_URL);
+        if ui.link("Open an issue").clicked() {
+            update::open_url(&issues);
+        }
+        ui.end_row();
+        ui.label("License");
+        ui.label("MIT");
+        ui.end_row();
+        if !st.gpu_info.is_empty() {
+            ui.label("Graphics");
+            ui.label(&st.gpu_info);
+            ui.end_row();
+        }
+    });
+
+    ui.add_space(8.0);
+    ui.separator();
+    ui.add_space(4.0);
+    ui.strong("Updates");
+    let state = st.update.lock().unwrap().clone();
+    match &state {
+        UpdateState::Available { version, page, download } => {
+            ui.colored_label(accent, format!("Version {version} is available."));
+            ui.horizontal(|ui| {
+                let target = download.clone().unwrap_or_else(|| page.clone());
+                if ui.add(egui::Button::new(egui::RichText::new(format!("Update to {version}")).strong()).fill(accent.gamma_multiply(0.45))).clicked() {
+                    update::open_url(&target);
+                }
+                if ui.button("Release notes").clicked() {
+                    update::open_url(page);
+                }
+            });
+            ui.label(egui::RichText::new("Downloads the installer; run it to update.").weak().small());
+        }
+        UpdateState::Checking => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Checking for updates...");
+            });
+        }
+        UpdateState::UpToDate => {
+            ui.label("You are using the latest version.");
+        }
+        UpdateState::Failed(e) => {
+            ui.colored_label(egui::Color32::from_rgb(230, 120, 100), format!("Could not check: {e}"));
+        }
+        UpdateState::Idle => {
+            ui.label("Not checked yet.");
+        }
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        if ui.add_enabled(state != UpdateState::Checking, egui::Button::new("Check for updates")).clicked() {
+            f.cmds.push(Command::CheckUpdate);
+        }
+    });
+    ui.checkbox(&mut f.settings.check_updates, "Check automatically at startup");
+    ui.label(egui::RichText::new("The check contacts api.github.com only; nothing about you or your files is sent.").weak().small());
 }

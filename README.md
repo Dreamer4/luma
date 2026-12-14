@@ -6,11 +6,11 @@
 
 **A fast, GPU-accelerated image viewer for Windows. Press `Tab` and everything disappears. Only the photograph remains.**
 
-[![Release](https://img.shields.io/github/v/release/Dreamer4/luma?style=for-the-badge&color=e0457b)](https://github.com/Dreamer4/luma/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Dreamer4/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/Dreamer4/luma/releases)
+[![Release](https://img.shields.io/github/v/release/YOUR-USERNAME/luma?style=for-the-badge&color=e0457b)](https://github.com/YOUR-USERNAME/luma/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/YOUR-USERNAME/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/YOUR-USERNAME/luma/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows11&logoColor=white)](#install)
 [![Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black)](https://www.rust-lang.org)
-[![License](https://img.shields.io/github/license/Dreamer4/luma?style=for-the-badge&color=3fb950)](LICENSE)
+[![License](https://img.shields.io/github/license/YOUR-USERNAME/luma?style=for-the-badge&color=3fb950)](LICENSE)
 
 <img src="docs/banner.png" alt="Luma banner" width="100%">
 
@@ -31,7 +31,7 @@
 
 ## Install
 
-**Download** the latest build from the [Releases page](https://github.com/Dreamer4/luma/releases/latest):
+**Download** the latest build from the [Releases page](https://github.com/YOUR-USERNAME/luma/releases/latest):
 
 - `Luma-setup.exe`: Windows x64 installer with file associations
 - `Luma-portable-win64.zip`: portable build, unzip and run `Luma.exe`
@@ -49,6 +49,8 @@ Or build it yourself, see [Build](#build).
 - [x] Normal, Clean and Pure modes; the image never moves when you switch
 - [x] In Pure mode, faint minimise / maximise / close buttons fade in when you move the mouse and turn solid under the pointer
 - [x] Pure mode keeps your image the same size when you enter it, and you can still drag, resize from any edge or press `Esc` to close
+- [x] The window opens at up to 90% of the screen, shaped to the image's aspect ratio
+- [x] "Fit window to image" toolbar button reshapes the window to the image (original size, or as large as fits 90% of the screen)
 - [x] Cursor-centred zoom, pan, fit window / width / height, 100%, rotate and flip
 - [x] Smooth, GPU-rendered scaling (bicubic zoom-in, trilinear + anisotropic zoom-out)
 - [x] Transparency checkerboard, EXIF orientation and ICC to sRGB colour conversion
@@ -68,6 +70,9 @@ Or build it yourself, see [Build](#build).
 - [x] wgpu on DX12, Vulkan or OpenGL, with automatic fallback
 - [x] Two-tier cache: decoded images in RAM and textures on the GPU
 - [x] Zero CPU use while idle
+
+### Updates
+- [x] Settings → About shows the version and links, and checks GitHub Releases for a newer version (at startup, or on demand). An **Update** button appears when one is available; the startup check can be turned off.
 
 ### Customisation
 - [x] Every shortcut is remappable, including `Esc` behaviour (close or just leave Pure mode)

@@ -11,6 +11,7 @@ pub enum Icon {
     Rotate,
     FlipH,
     Fit,
+    FitWindow,
     Actual,
     Grid,
     Fullscreen,
@@ -67,6 +68,10 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
             line(&[(9.0, 20.0), (4.0, 20.0), (4.0, 15.0)]);
             p.rect_stroke(Rect::from_two_pos(pt(8.5, 8.5), pt(15.5, 15.5)), 1.0 * s, stroke, StrokeKind::Middle);
+        }
+        Icon::FitWindow => {
+            p.rect_stroke(Rect::from_two_pos(pt(2.5, 4.0), pt(21.5, 20.0)), 2.5 * s, stroke, StrokeKind::Middle);
+            p.rect_stroke(Rect::from_two_pos(pt(7.0, 8.0), pt(17.0, 16.0)), 1.0 * s, stroke, StrokeKind::Middle);
         }
         Icon::Actual => {
             p.text(rect.center(), egui::Align2::CENTER_CENTER, "1:1", egui::FontId::proportional(10.5 * s * 1.3), color);

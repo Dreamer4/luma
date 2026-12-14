@@ -124,6 +124,8 @@ pub struct Settings {
     pub loop_navigation: bool,
     pub sort_order: SortOrder,
     pub show_thumbnails: bool,
+    /// Check GitHub for a newer release shortly after startup.
+    pub check_updates: bool,
     pub wheel_zoom_speed: f32,
     // Performance
     pub ram_cache_mb: u32,
@@ -163,6 +165,7 @@ impl Default for Settings {
             loop_navigation: true,
             sort_order: SortOrder::Name,
             show_thumbnails: false,
+            check_updates: true,
             wheel_zoom_speed: 1.0,
             ram_cache_mb: 512,
             vram_cache_mb: 512,

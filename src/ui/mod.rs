@@ -34,6 +34,8 @@ pub enum Command {
     DragWindow,
     Minimize,
     ToggleMaximize,
+    FitWindowToImage,
+    CheckUpdate,
 }
 
 pub struct UiState {
@@ -46,11 +48,13 @@ pub struct UiState {
     strip_target: f32,
     /// Interface-scale value being dragged; applied only on release to avoid relayout feedback.
     pub scale_edit: Option<f32>,
+    pub update: crate::update::Shared,
+    pub gpu_info: String,
 }
 
 impl Default for UiState {
     fn default() -> Self {
-        Self { settings_open: false, tab: Tab::Appearance, capture_for: None, drag_pans: false, strip_last_index: None, strip_offset: 0.0, strip_target: 0.0, scale_edit: None }
+        Self { settings_open: false, tab: Tab::Appearance, capture_for: None, drag_pans: false, strip_last_index: None, strip_offset: 0.0, strip_target: 0.0, scale_edit: None, update: std::sync::Arc::new(std::sync::Mutex::new(crate::update::UpdateState::Idle)), gpu_info: String::new() }
     }
 }
 
@@ -61,6 +65,8 @@ pub struct FrameCtx<'a> {
     pub keymap: &'a Keymap,
     pub mode: ViewMode,
     pub fullscreen: bool,
+    /// Show the "Fit window to image" button.
+    pub can_fit_window: bool,
     /// Seconds since the pointer last moved.
     pub pointer_idle: f32,
     /// Resize cursor to show when the pointer is on a Pure-mode window border.
@@ -270,6 +276,11 @@ fn top_bar(ctx: &Context, st: &mut UiState, f: &mut FrameCtx, screen: Rect, alph
                 (Icon::FlipH, Action::FlipH, f.viewer.view.flip_h),
                 (Icon::Rotate, Action::RotateCw, false),
             ];
+            if f.can_fit_window && !f.fullscreen {
+                if icons::button(ui, Icon::FitWindow, "Fit window to image", false, accent).clicked() {
+                    f.cmds.push(Command::FitWindowToImage);
+                }
+            }
             for (icon, action, active) in items {
                 if icons::button(ui, icon, &format!("{}  ({})", action.label(), km.hint(action)), active, accent).clicked() {
                     f.cmds.push(Command::Action(action));

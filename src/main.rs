@@ -12,6 +12,7 @@ mod renderer;
 mod settings;
 mod thumbnails;
 mod ui;
+mod update;
 mod utils;
 mod window;
 

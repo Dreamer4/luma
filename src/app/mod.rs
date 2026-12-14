@@ -61,6 +61,7 @@ pub struct App {
     next_wake: Option<Instant>,
     dirty_since: Option<Instant>,
     initial_path: Option<PathBuf>,
+    initial_sized: bool,
     last_frame: Instant,
     exiting: bool,
 }
@@ -93,6 +94,7 @@ impl App {
             next_wake: None,
             dirty_since: None,
             initial_path,
+            initial_sized: false,
             last_frame: Instant::now(),
             exiting: false,
             settings,
@@ -169,6 +171,7 @@ impl App {
         let rs = painter.render_state().ok_or("no render state")?;
         let info = rs.adapter.get_info();
         tracing::info!("GPU: {} ({:?}), surface format {:?}", info.name, info.backend, rs.target_format);
+        self.ui.gpu_info = format!("{} ({:?})", info.name, info.backend);
 
         let max_side = rs.device.limits().max_texture_dimension_2d;
         self.viewer.set_limits(max_side, &self.settings);
@@ -261,6 +264,58 @@ impl App {
             }
         }
         window.request_redraw();
+    }
+
+    /// Size of the monitor the window is on, in physical pixels.
+    fn monitor_size(window: &winit::window::Window) -> Option<(f64, f64)> {
+        let m = window.current_monitor().or_else(|| window.primary_monitor())?;
+        let s = m.size();
+        Some((s.width as f64, s.height as f64))
+    }
+
+    /// Reshape the window to the image's aspect ratio. `native` = original image size, but never more than 90 % of the screen (button),
+    /// otherwise the largest size that fits 90 % of the screen (first image on startup).
+    fn size_window_to_image(&mut self, native: bool) {
+        let Some(gfx) = &self.gfx else { return };
+        let window = gfx.window.clone();
+        if self.viewer.shown.is_none() || self.mode == ViewMode::Pure || window::is_fullscreen(&window) || window.is_maximized() {
+            return;
+        }
+        let Some((mw, mh)) = Self::monitor_size(&window) else { return };
+        let (inner, outer) = (window.inner_size(), window.outer_size());
+        let (ex, ey) = (outer.width.saturating_sub(inner.width) as f64, outer.height.saturating_sub(inner.height) as f64);
+        let s = self.viewer.view.oriented_size();
+        let (iw, ih) = (s.x as f64, s.y as f64);
+        if iw < 1.0 || ih < 1.0 {
+            return;
+        }
+        let (bw, bh) = ((mw * 0.9 - ex).max(160.0), (mh * 0.9 - ey).max(120.0));
+        let mut scale = if native { 1.0 } else { (bw / iw).min(bh / ih) };
+        if !native && !self.settings.enlarge_small_images {
+            scale = scale.min(1.0);
+        }
+        scale = scale.min(bw / iw).min(bh / ih);
+        let w = (iw * scale).round().max(160.0);
+        let h = (ih * scale).round().max(120.0);
+        // Keep the window centre where it is (button) or centre on the monitor (startup).
+        let (cx, cy) = if native {
+            let p = window.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
+            (p.x as f64 + outer.width as f64 / 2.0, p.y as f64 + outer.height as f64 / 2.0)
+        } else {
+            let mp = window.current_monitor().map(|m| m.position()).unwrap_or(PhysicalPosition::new(0, 0));
+            (mp.x as f64 + mw / 2.0, mp.y as f64 + mh / 2.0)
+        };
+        let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
+        window.set_outer_position(PhysicalPosition::new((cx - (w + ex) / 2.0).round() as i32, (cy - (h + ey) / 2.0).round() as i32));
+        self.viewer.view.apply_fit(crate::image::view::Fit::Window, egui::vec2(w as f32, h as f32), true, true);
+        window.request_redraw();
+    }
+
+    fn start_update_check(&mut self) {
+        let proxy = self.proxy.clone();
+        crate::update::check_async(self.ui.update.clone(), move || {
+            let _ = proxy.send_event(UserEvent::Wake);
+        });
     }
 
     fn fit_window_to_image(&mut self) {
@@ -409,6 +464,8 @@ impl App {
                 self.input.rebuild(&self.settings);
                 self.mark_dirty();
             }
+            Command::FitWindowToImage => self.size_window_to_image(true),
+            Command::CheckUpdate => self.start_update_check(),
             Command::Minimize => {
                 if let Some(g) = &self.gfx {
                     g.window.set_minimized(true);
@@ -538,6 +595,8 @@ impl App {
 
         let mut cmds: Vec<Command> = actions.into_iter().map(Command::Action).collect();
 
+        let can_fit = self.mode != ViewMode::Pure && !window.is_maximized() && self.viewer.shown.is_some();
+
         // UI.
         let full = ctx.run_pass(raw, |ctx| {
             let mut f = FrameCtx {
@@ -547,6 +606,7 @@ impl App {
                 keymap: &self.input.keymap,
                 mode: self.mode,
                 fullscreen: window.fullscreen().is_some(),
+                can_fit_window: can_fit,
                 pointer_idle: idle,
                 resize_cursor: self.resize_dir.map(window::cursor_for),
                 cmds: &mut cmds,
@@ -559,6 +619,10 @@ impl App {
             if let Some(img) = &self.viewer.shown {
                 let name = img.meta.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 window.set_title(&format!("{name} — {} / {} — Luma", self.viewer.folder.index() + 1, self.viewer.folder.len()));
+            }
+            if !self.initial_sized {
+                self.initial_sized = true;
+                self.size_window_to_image(false);
             }
             self.fit_window_to_image();
         }
@@ -629,6 +693,9 @@ impl ApplicationHandler<UserEvent> for App {
                 gfx.window.set_visible(true);
                 gfx.window.request_redraw();
                 self.gfx = Some(gfx);
+                if self.settings.check_updates {
+                    self.start_update_check();
+                }
             }
             Err(e) => {
                 tracing::error!("cannot initialise graphics: {e}");
