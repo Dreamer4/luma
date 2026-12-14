@@ -32,6 +32,8 @@ pub enum Command {
     ResetBinding(Action),
     ResetAllBindings,
     DragWindow,
+    Minimize,
+    ToggleMaximize,
 }
 
 pub struct UiState {
@@ -97,6 +99,9 @@ pub fn draw(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
         top_bar(ctx, st, f, screen, alpha);
         side_arrows(ctx, f, screen, alpha);
         bottom_bar(ctx, st, f, screen, alpha);
+    }
+    if f.mode == ViewMode::Pure {
+        pure_window_buttons(ctx, f, screen);
     }
     if f.mode == ViewMode::Normal || (st.settings_open && f.mode != ViewMode::Pure) {
         settings_window::show(ctx, st, f);
@@ -432,6 +437,59 @@ fn thumb_strip(ui: &mut egui::Ui, st: &mut UiState, f: &mut FrameCtx, rect: Rect
                 f.cmds.push(Command::Goto(i));
             }
             resp.on_hover_text(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        }
+    });
+}
+
+/// Minimise / maximise / close buttons for the borderless Pure mode window.
+/// Faint while the mouse moves over the image, clearer under the pointer.
+fn pure_window_buttons(ctx: &Context, f: &mut FrameCtx, screen: Rect) {
+    const W: f32 = 46.0;
+    const H: f32 = 34.0;
+    let area = Rect::from_min_size(pos2(screen.right() - W * 3.0, screen.top()), vec2(W * 3.0, H));
+    let ptr = ctx.input(|i| i.pointer.hover_pos());
+    let over_area = ptr.map_or(false, |p| area.expand(6.0).contains(p));
+    let recent = f.pointer_idle < f.settings.controls_hide_secs.max(1.5);
+    let show = ptr.is_some() && (recent || over_area);
+    let vis = ctx.animate_bool_with_time(Id::new("pure_btns_vis"), show, 0.18);
+    if show && !over_area {
+        ctx.request_repaint_after(Duration::from_secs_f32((f.settings.controls_hide_secs.max(1.5) - f.pointer_idle).max(0.0) + 0.05));
+    }
+    if vis < 0.01 {
+        return;
+    }
+    egui::Area::new(Id::new("pure_buttons")).order(Order::Foreground).fixed_pos(area.min).show(ctx, |ui| {
+        for (i, kind) in ["min", "max", "close"].into_iter().enumerate() {
+            let rect = Rect::from_min_size(area.min + vec2(W * i as f32, 0.0), vec2(W, H));
+            let resp = ui.interact(rect, Id::new(("pure_btn", kind)), Sense::click());
+            let hover = ctx.animate_bool_with_time(Id::new(("pure_btn_h", kind)), resp.hovered(), 0.12);
+            let base = if kind == "close" { Color32::from_rgb(196, 43, 28) } else { Color32::BLACK };
+            let a = (0.30 + 0.55 * hover) * vis;
+            let bg = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), (255.0 * a) as u8);
+            let fg = Color32::from_white_alpha((255.0 * (0.55 + 0.45 * hover) * vis) as u8);
+            let p = ui.painter();
+            p.rect_filled(rect, if kind == "close" { egui::CornerRadius { nw: 0, ne: 0, sw: 0, se: 0 } } else { egui::CornerRadius::ZERO }, bg);
+            let c = rect.center();
+            let st = Stroke::new(1.3, fg);
+            match kind {
+                "min" => {
+                    p.line_segment([c + vec2(-5.0, 0.0), c + vec2(5.0, 0.0)], st);
+                }
+                "max" => {
+                    p.rect_stroke(Rect::from_center_size(c, vec2(10.0, 10.0)), 0.0, st, egui::StrokeKind::Middle);
+                }
+                _ => {
+                    p.line_segment([c + vec2(-5.0, -5.0), c + vec2(5.0, 5.0)], st);
+                    p.line_segment([c + vec2(-5.0, 5.0), c + vec2(5.0, -5.0)], st);
+                }
+            }
+            if resp.clicked() {
+                match kind {
+                    "min" => f.cmds.push(Command::Minimize),
+                    "max" => f.cmds.push(Command::ToggleMaximize),
+                    _ => f.cmds.push(Command::Action(Action::Quit)),
+                }
+            }
         }
     });
 }

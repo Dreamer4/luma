@@ -330,10 +330,10 @@ impl App {
             Action::Escape => {
                 if window::is_fullscreen(&window) {
                     self.toggle_fullscreen();
-                } else if self.mode == ViewMode::Pure {
-                    self.toggle_pure();
                 } else if self.settings.esc_closes {
                     self.exiting = true;
+                } else if self.mode == ViewMode::Pure {
+                    self.toggle_pure();
                 }
             }
             Action::Prev => self.navigate(|v, g, d, s| v.step(-1, g, d, s)),
@@ -408,6 +408,16 @@ impl App {
                 self.settings.keybindings.clear();
                 self.input.rebuild(&self.settings);
                 self.mark_dirty();
+            }
+            Command::Minimize => {
+                if let Some(g) = &self.gfx {
+                    g.window.set_minimized(true);
+                }
+            }
+            Command::ToggleMaximize => {
+                if let Some(g) = &self.gfx {
+                    g.window.set_maximized(!g.window.is_maximized());
+                }
             }
             Command::DragWindow => {
                 if let Some(g) = &self.gfx {
