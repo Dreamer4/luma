@@ -33,8 +33,12 @@
 
 **Download** the latest build from the [Releases page](https://github.com/Dreamer4/luma/releases/latest):
 
-- `Luma-setup.exe`: installer with file associations
-- `Luma-portable-win64.zip`: unzip and run `luma.exe`
+- `Luma-setup.exe`: Windows x64 installer with file associations
+- `Luma-portable-win64.zip`: portable build, unzip and run `Luma.exe`
+
+Both are built automatically by GitHub Actions whenever a version tag (`v*`) is pushed.
+
+> Windows SmartScreen may show "Unknown publisher" because the installer is not code-signed. Choose **More info → Run anyway**.
 
 Or build it yourself, see [Build](#build).
 
@@ -43,6 +47,8 @@ Or build it yourself, see [Build](#build).
 ### Viewing
 - [x] **Pure Image Mode**: no title bar, borders, UI or padding; the window fits the image
 - [x] Normal, Clean and Pure modes; the image never moves when you switch
+- [x] In Pure mode, faint minimise / maximise / close buttons fade in when you move the mouse and turn solid under the pointer
+- [x] Pure mode keeps your image the same size when you enter it, and you can still drag, resize from any edge or press `Esc` to close
 - [x] Cursor-centred zoom, pan, fit window / width / height, 100%, rotate and flip
 - [x] Smooth, GPU-rendered scaling (bicubic zoom-in, trilinear + anisotropic zoom-out)
 - [x] Transparency checkerboard, EXIF orientation and ICC to sRGB colour conversion
@@ -55,7 +61,7 @@ Or build it yourself, see [Build](#build).
 ### Browsing
 - [x] Folder order that matches File Explorer; other sort orders in Settings
 - [x] Preloading of neighbouring images for instant navigation
-- [x] Animated thumbnail strip with mouse-wheel scrolling
+- [x] Smooth, animated thumbnail strip with mouse-wheel scrolling and hover / selection effects
 - [x] Drag and drop files or folders
 
 ### Performance
@@ -64,8 +70,8 @@ Or build it yourself, see [Build](#build).
 - [x] Zero CPU use while idle
 
 ### Customisation
-- [x] Every shortcut is remappable
-- [x] Interface scale, accent colour and filtering options
+- [x] Every shortcut is remappable, including `Esc` behaviour (close or just leave Pure mode)
+- [x] Interface scale (applied smoothly), accent and background colours, filtering options
 - [x] Settings stored as plain TOML
 
 ## Shortcuts
@@ -77,7 +83,7 @@ All shortcuts can be changed in **Settings → Keyboard**.
 | `Tab` | Toggle Pure Image Mode | `Left` / `Right` | Previous / next image |
 | `Space` | Toggle interface | `Home` / `End` | First / last image |
 | `F11` | Fullscreen | `+` / `-` / wheel | Zoom |
-| `Esc` | Leave fullscreen, then Pure mode, then close | `0` / `1` | Fit window / 100% |
+| `Esc` | Leave fullscreen, otherwise close Luma (configurable) | `0` / `1` | Fit window / 100% |
 | `W` / `H` | Fit width / height | `R` / `Shift+R` | Rotate cw / ccw |
 | `F` / `Shift+F` | Flip horizontal / vertical | `T` | Thumbnail browser |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open image / folder | `Ctrl+,` | Settings |
