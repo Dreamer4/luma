@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Upload at most this many bytes per frame so large images never stall the UI thread.
-const UPLOAD_BYTES_PER_FRAME: usize = 24 << 20;
+const UPLOAD_BYTES_PER_FRAME: usize = 48 << 20;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

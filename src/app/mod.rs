@@ -77,7 +77,7 @@ impl App {
             })
         };
         let mode = settings.startup_view_mode();
-        Self {
+        let app = Self {
             input: Input::new(&settings),
             viewer: Viewer::new(&settings, wake.clone()),
             thumbs: Thumbnails::new(wake),
@@ -102,7 +102,11 @@ impl App {
             settings,
             proxy,
             gfx: None,
+        };
+        if let Some(p) = &app.initial_path {
+            app.viewer.prefetch(p, &app.settings);
         }
+        app
     }
 
     fn create_gfx(&mut self, event_loop: &ActiveEventLoop) -> Result<Gfx, String> {
@@ -177,6 +181,7 @@ impl App {
 
         let max_side = rs.device.limits().max_texture_dimension_2d;
         self.viewer.set_limits(max_side, &self.settings);
+        self.viewer.set_texture_limit(max_side);
         rs.renderer.write().callback_resources.insert(ImageRenderer::new(
             &rs.device,
             rs.target_format,
@@ -275,9 +280,8 @@ impl App {
         Some((s.width as f64, s.height as f64))
     }
 
-    /// Reshape the window to the image's aspect ratio. `native` = original image size, but never more than 90 % of the screen (button),
-    /// otherwise the largest size that fits 90 % of the screen (first image on startup).
-    fn size_window_to_image(&mut self, native: bool) {
+    /// First image on startup: the largest window with the image's shape inside 90 % of the screen.
+    fn size_window_to_image(&mut self) {
         let Some(gfx) = &self.gfx else { return };
         let window = gfx.window.clone();
         if self.viewer.shown.is_none() || self.mode == ViewMode::Pure || window::is_fullscreen(&window) || window.is_maximized() {
@@ -292,24 +296,73 @@ impl App {
             return;
         }
         let (bw, bh) = ((mw * 0.9 - ex).max(160.0), (mh * 0.9 - ey).max(120.0));
-        let mut scale = if native { 1.0 } else { (bw / iw).min(bh / ih) };
-        if !native && !self.settings.enlarge_small_images {
+        let mut scale = (bw / iw).min(bh / ih);
+        if !self.settings.enlarge_small_images {
             scale = scale.min(1.0);
         }
-        scale = scale.min(bw / iw).min(bh / ih);
         let w = (iw * scale).round().max(160.0);
         let h = (ih * scale).round().max(120.0);
-        // Keep the window centre where it is (button) or centre on the monitor (startup).
-        let (cx, cy) = if native {
-            let p = window.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
-            (p.x as f64 + outer.width as f64 / 2.0, p.y as f64 + outer.height as f64 / 2.0)
-        } else {
-            let mp = window.current_monitor().map(|m| m.position()).unwrap_or(PhysicalPosition::new(0, 0));
-            (mp.x as f64 + mw / 2.0, mp.y as f64 + mh / 2.0)
-        };
+        let mp = window.current_monitor().map(|m| m.position()).unwrap_or(PhysicalPosition::new(0, 0));
+        let (cx, cy) = (mp.x as f64 + mw / 2.0, mp.y as f64 + mh / 2.0);
         let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
         window.set_outer_position(PhysicalPosition::new((cx - (w + ex) / 2.0).round() as i32, (cy - (h + ey) / 2.0).round() as i32));
         self.viewer.view.apply_fit(crate::image::view::Fit::Window, egui::vec2(w as f32, h as f32), true, true);
+        window.request_redraw();
+    }
+
+    /// "Fit window to image": wrap the window around the image exactly as it is shown now
+    /// (zoom and pan included). Where the image reaches past the screen the window stops at the
+    /// screen edge and the image stays where it is, so nothing visible moves.
+    fn fit_window_to_view(&mut self) {
+        let Some(gfx) = &self.gfx else { return };
+        let window = gfx.window.clone();
+        if self.viewer.shown.is_none() || self.mode == ViewMode::Pure || window::is_fullscreen(&window) || window.is_maximized() {
+            return;
+        }
+        let (Ok(ip), Ok(op)) = (window.inner_position(), window.outer_position()) else { return };
+        let inner = window.inner_size();
+        let vp = egui::vec2(inner.width as f32, inner.height as f32);
+        let (tl, size) = self.viewer.view.image_rect(vp);
+        if size.x < 1.0 || size.y < 1.0 {
+            return;
+        }
+        // Image rectangle in screen coordinates.
+        let (rx0, ry0) = (ip.x as f64 + tl.x as f64, ip.y as f64 + tl.y as f64);
+        let (rx1, ry1) = (rx0 + size.x as f64, ry0 + size.y as f64);
+        // Where the client area may go: the work area (monitor without taskbar), leaving room
+        // for the title bar above it.
+        let title = (ip.y - op.y).max(0) as f64;
+        let (ml, mt, mr, mb) = match (crate::platform::work_area(), window.current_monitor()) {
+            (Some((l, t, r, b)), Some(m)) if m.position().x == 0 && m.position().y == 0 => (l as f64, t as f64, r as f64, b as f64),
+            (_, Some(m)) => (m.position().x as f64, m.position().y as f64, m.position().x as f64 + m.size().width as f64, m.position().y as f64 + m.size().height as f64),
+            _ => return,
+        };
+        let (al, at, ar, ab) = (ml, mt + title, mr, mb);
+        let (mut x0, mut y0, mut x1, mut y1) = (rx0.max(al), ry0.max(at), rx1.min(ar), ry1.min(ab));
+        // A window can't be tiny (zoomed far out): keep a usable minimum around the image centre.
+        let (min_w, min_h) = (200.0_f64, 120.0_f64);
+        if x1 - x0 < min_w {
+            let c = (rx0 + rx1) / 2.0;
+            x0 = (c - min_w / 2.0).clamp(al, (ar - min_w).max(al));
+            x1 = x0 + min_w;
+        }
+        if y1 - y0 < min_h {
+            let c = (ry0 + ry1) / 2.0;
+            y0 = (c - min_h / 2.0).clamp(at, (ab - min_h).max(at));
+            y1 = y0 + min_h;
+        }
+        let (w, h) = ((x1 - x0).round().max(1.0), (y1 - y0).round().max(1.0));
+        let (left_inset, top_inset) = ((ip.x - op.x) as f64, (ip.y - op.y) as f64);
+        let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
+        window.set_outer_position(PhysicalPosition::new((x0 - left_inset).round() as i32, (y0 - top_inset).round() as i32));
+        let new_vp = egui::vec2(w as f32, h as f32);
+        let whole = rx0 >= x0 - 1.0 && ry0 >= y0 - 1.0 && rx1 <= x1 + 1.0 && ry1 <= y1 + 1.0;
+        if whole {
+            // Nothing is cut off: behave like a normal fitted image from now on.
+            self.viewer.view.apply_fit(crate::image::view::Fit::Window, new_vp, true, true);
+        } else {
+            self.viewer.view.place_at(egui::vec2((rx0 - x0) as f32, (ry0 - y0) as f32), new_vp);
+        }
         window.request_redraw();
     }
 
@@ -335,6 +388,13 @@ impl App {
             }
         }
         window.request_redraw();
+    }
+
+    fn toggle_pin(&mut self) {
+        self.pinned = !self.pinned;
+        if let Some(g) = &self.gfx {
+            g.window.set_window_level(if self.pinned { winit::window::WindowLevel::AlwaysOnTop } else { winit::window::WindowLevel::Normal });
+        }
     }
 
     fn start_update_check(&mut self) {
@@ -469,6 +529,8 @@ impl App {
             }
             Action::Refresh => self.viewer.refresh_folder(),
             Action::Delete => self.delete_current_image(),
+            Action::PinOnTop => self.toggle_pin(),
+            Action::FitWindowToImage => self.fit_window_to_view(),
             Action::Quit => self.exiting = true,
         }
         window.request_redraw();
@@ -491,14 +553,9 @@ impl App {
                 self.input.rebuild(&self.settings);
                 self.mark_dirty();
             }
-            Command::FitWindowToImage => self.size_window_to_image(true),
+            Command::FitWindowToImage => self.fit_window_to_view(),
             Command::CheckUpdate => self.start_update_check(),
-            Command::TogglePin => {
-                self.pinned = !self.pinned;
-                if let Some(g) = &self.gfx {
-                    g.window.set_window_level(if self.pinned { winit::window::WindowLevel::AlwaysOnTop } else { winit::window::WindowLevel::Normal });
-                }
-            }
+            Command::TogglePin => self.toggle_pin(),
             Command::Minimize => {
                 if let Some(g) = &self.gfx {
                     g.window.set_minimized(true);
@@ -657,7 +714,8 @@ impl App {
             }
             if !self.initial_sized {
                 self.initial_sized = true;
-                self.size_window_to_image(false);
+                tracing::info!("[{} ms] first image on screen", crate::utils::ms_since_start());
+                self.size_window_to_image();
             }
             self.fit_window_to_image();
         }
@@ -678,9 +736,7 @@ impl App {
             gfx.first_frame_done = true;
             window.set_visible(true);
             window.focus_window();
-            if let Some(p) = self.initial_path.take() {
-                self.open_path(p);
-            }
+            tracing::info!("[{} ms] first frame", crate::utils::ms_since_start());
         }
 
         // Scheduling: sleep until something needs us (low idle CPU).
@@ -728,6 +784,11 @@ impl ApplicationHandler<UserEvent> for App {
                 gfx.window.set_visible(true);
                 gfx.window.request_redraw();
                 self.gfx = Some(gfx);
+                tracing::info!("[{} ms] graphics ready", crate::utils::ms_since_start());
+                // Open the first image now (its decode has been running since start-up).
+                if let Some(p) = self.initial_path.take() {
+                    self.open_path(p);
+                }
                 if self.settings.check_updates {
                     self.start_update_check();
                 }

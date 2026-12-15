@@ -222,6 +222,23 @@ impl View {
         }
     }
 
+    /// Top-left and size of the whole (oriented) image in viewport pixels at the current zoom.
+    pub fn image_rect(&self, viewport: Vec2) -> (Vec2, Vec2) {
+        let size = self.oriented_size() * self.zoom;
+        (viewport / 2.0 - self.center * self.zoom, size)
+    }
+
+    /// Keep the current zoom but show the image with its top-left corner at `top_left`
+    /// (viewport pixels) in a viewport of the given size.
+    pub fn place_at(&mut self, top_left: Vec2, viewport: Vec2) {
+        let c = (viewport / 2.0 - top_left) / self.zoom;
+        self.fit = Fit::Free;
+        self.target_zoom = self.zoom;
+        self.anchor = None;
+        self.center = c;
+        self.target_center = c;
+    }
+
     /// Source pixel -> screen pixel (physical, viewport-relative).
     pub fn src_to_screen(&self, p: Vec2, viewport: Vec2) -> Vec2 {
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
@@ -271,6 +288,21 @@ fn clamp_center(c: Vec2, zoom: f32, size: Vec2, viewport: Vec2) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn place_at_keeps_image_where_it_was() {
+        let vp = vec2(800.0, 600.0);
+        let mut v = view(900, 1600, vp);
+        v.zoom_to(1.0, vp / 2.0, vp);
+        v.update(5.0, vp);
+        let (tl, size) = v.image_rect(vp);
+        // New, smaller window whose top-left sits 100,50 inside the old one.
+        let new_vp = vec2(500.0, 400.0);
+        v.place_at(tl - vec2(100.0, 50.0), new_vp);
+        let (tl2, size2) = v.image_rect(new_vp);
+        assert!((size - size2).length() < 0.01);
+        assert!((tl2 - (tl - vec2(100.0, 50.0))).length() < 0.01);
+    }
 
     fn view(w: u32, h: u32, vp: Vec2) -> View {
         let mut v = View::default();

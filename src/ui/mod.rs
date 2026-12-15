@@ -23,6 +23,7 @@ use std::time::Duration;
 
 pub use settings_window::Tab;
 
+#[derive(Clone)]
 pub enum Command {
     Action(Action),
     Goto(usize),
@@ -49,13 +50,15 @@ pub struct UiState {
     strip_target: f32,
     /// Interface-scale value being dragged; applied only on release to avoid relayout feedback.
     pub scale_edit: Option<f32>,
+    /// Overflow (burger) menu of the top bar is open.
+    pub menu_open: bool,
     pub update: crate::update::Shared,
     pub gpu_info: String,
 }
 
 impl Default for UiState {
     fn default() -> Self {
-        Self { settings_open: false, tab: Tab::Appearance, capture_for: None, drag_pans: false, strip_last_index: None, strip_offset: 0.0, strip_target: 0.0, scale_edit: None, update: std::sync::Arc::new(std::sync::Mutex::new(crate::update::UpdateState::Idle)), gpu_info: String::new() }
+        Self { settings_open: false, tab: Tab::Appearance, capture_for: None, drag_pans: false, strip_last_index: None, strip_offset: 0.0, strip_target: 0.0, scale_edit: None, menu_open: false, update: std::sync::Arc::new(std::sync::Mutex::new(crate::update::UpdateState::Idle)), gpu_info: String::new() }
     }
 }
 
@@ -97,11 +100,11 @@ pub fn draw(ctx: &Context, st: &mut UiState, f: &mut FrameCtx) {
     // Hide at once when the pointer leaves the window, otherwise after a short idle time.
     let recent = ptr.is_some() && f.pointer_idle < f.settings.controls_hide_secs;
     let visible = match f.mode {
-        ViewMode::Normal => !f.settings.auto_hide_controls || recent || near_bars || st.settings_open || !has_image,
+        ViewMode::Normal => !f.settings.auto_hide_controls || recent || near_bars || st.settings_open || st.menu_open || !has_image,
         ViewMode::Clean => false,
-        ViewMode::Pure => f.settings.reveal_on_move_in_pure && has_image && (recent || near_bars),
+        ViewMode::Pure => f.settings.reveal_on_move_in_pure && has_image && (recent || near_bars || st.menu_open),
     };
-    if f.mode == ViewMode::Normal && f.settings.auto_hide_controls && recent && !near_bars && !st.settings_open {
+    if f.mode == ViewMode::Normal && f.settings.auto_hide_controls && recent && !near_bars && !st.settings_open && !st.menu_open {
         ctx.request_repaint_after(Duration::from_secs_f32((f.settings.controls_hide_secs - f.pointer_idle).max(0.0) + 0.05));
     }
     let alpha = ctx.animate_bool_with_time(Id::new("overlay_visible"), visible, if visible { 0.18 } else { 0.10 });
@@ -246,56 +249,177 @@ fn bar_ui(ctx: &Context, id: &str, anchor: Align2, size: Vec2, alpha: f32, fill:
     });
 }
 
+/// One button of the right-hand group of the top bar.
+struct RightItem {
+    icon: Icon,
+    label: String,
+    tip: String,
+    active: bool,
+    cmd: Command,
+}
+
 fn top_bar(ctx: &Context, st: &mut UiState, f: &mut FrameCtx, screen: Rect, alpha: f32) {
     let accent = theme::accent(f.settings);
     let fill = theme::bar_fill(f.settings);
     let km = f.keymap;
+
+    // Right-hand buttons, most important first (they are the last to move into the menu).
+    let act = |icon: Icon, a: Action, active: bool| RightItem {
+        icon,
+        label: a.label().to_string(),
+        tip: format!("{}  ({})", a.label(), km.hint(a)),
+        active,
+        cmd: Command::Action(a),
+    };
+    let mut right = vec![
+        act(Icon::Gear, Action::Settings, st.settings_open),
+        act(Icon::Fullscreen, Action::ToggleFullscreen, f.fullscreen),
+        act(Icon::Eye, Action::TogglePure, false),
+        act(Icon::Grid, Action::ToggleThumbnails, f.settings.show_thumbnails),
+        act(Icon::Actual, Action::ActualSize, false),
+        act(Icon::Fit, Action::FitWindow, f.viewer.view.fit == Fit::Window),
+        act(Icon::FlipH, Action::FlipH, f.viewer.view.flip_h),
+        act(Icon::Rotate, Action::RotateCw, false),
+        RightItem {
+            icon: Icon::Pin,
+            label: if f.pinned { "Unpin from top".into() } else { "Pin on top".into() },
+            tip: format!("{}  ({})", if f.pinned { "Unpin from top" } else { "Pin on top of other windows" }, km.hint(Action::PinOnTop)),
+            active: f.pinned,
+            cmd: Command::TogglePin,
+        },
+    ];
+    if f.can_fit_window && !f.fullscreen {
+        right.push(RightItem { icon: Icon::FitWindow, label: "Fit window to image".into(), tip: format!("Fit window to image  ({})", km.hint(Action::FitWindowToImage)), active: false, cmd: Command::FitWindowToImage });
+    }
+
+    let mut burger: Option<Rect> = None;
+    let mut hidden_right = 0usize; // how many of the least important right items moved to the menu
+    let mut compact = false;
+    let menu_open = st.menu_open;
+    let mut toggle_menu = false;
+
     bar_ui(ctx, "top_bar", Align2::LEFT_TOP, vec2(screen.width(), BAR_H), alpha, fill, |ui, _rect| {
-        if icons::button(ui, Icon::Image, &format!("Open image  ({})", km.hint(Action::Open)), false, accent).clicked() {
-            f.cmds.push(Command::Action(Action::Open));
+        let unit = 34.0 + ui.spacing().item_spacing.x;
+        let avail = ui.available_width();
+        let left_w = 2.0 * unit + 66.0; // two icon buttons + "Recent"
+        let gap = 14.0;
+        if avail >= left_w + right.len() as f32 * unit + gap {
+            // Everything fits.
+        } else {
+            compact = true;
+            let room = avail - unit - gap; // burger takes one slot
+            let keep = if room <= 0.0 { 0 } else { ((room / unit).floor() as usize).min(right.len()) };
+            hidden_right = right.len() - keep;
         }
-        if icons::button(ui, Icon::Folder, &format!("Open folder  ({})", km.hint(Action::OpenFolder)), false, accent).clicked() {
-            f.cmds.push(Command::Action(Action::OpenFolder));
-        }
-        ui.menu_button("Recent", |ui| {
-            if f.settings.recent.is_empty() {
-                ui.label("Nothing yet");
+
+        if compact {
+            let r = icons::button(ui, Icon::Menu, "Menu", menu_open, accent);
+            burger = Some(r.rect);
+            if r.clicked() {
+                toggle_menu = true;
             }
-            for p in f.settings.recent.clone() {
-                let label = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                if ui.button(label).on_hover_text(p.display().to_string()).clicked() {
-                    f.cmds.push(Command::OpenPath(p));
-                    ui.close();
+        } else {
+            if icons::button(ui, Icon::Image, &format!("Open image  ({})", km.hint(Action::Open)), false, accent).clicked() {
+                f.cmds.push(Command::Action(Action::Open));
+            }
+            if icons::button(ui, Icon::Folder, &format!("Open folder  ({})", km.hint(Action::OpenFolder)), false, accent).clicked() {
+                f.cmds.push(Command::Action(Action::OpenFolder));
+            }
+            ui.menu_button("Recent", |ui| {
+                if f.settings.recent.is_empty() {
+                    ui.label("Nothing yet");
                 }
-            }
-        });
+                for p in f.settings.recent.clone() {
+                    let label = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    if ui.button(label).on_hover_text(p.display().to_string()).clicked() {
+                        f.cmds.push(Command::OpenPath(p));
+                        ui.close();
+                    }
+                }
+            });
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let items: [(Icon, Action, bool); 8] = [
-                (Icon::Gear, Action::Settings, st.settings_open),
-                (Icon::Fullscreen, Action::ToggleFullscreen, f.fullscreen),
-                (Icon::Eye, Action::TogglePure, false),
-                (Icon::Grid, Action::ToggleThumbnails, f.settings.show_thumbnails),
-                (Icon::Actual, Action::ActualSize, false),
-                (Icon::Fit, Action::FitWindow, f.viewer.view.fit == Fit::Window),
-                (Icon::FlipH, Action::FlipH, f.viewer.view.flip_h),
-                (Icon::Rotate, Action::RotateCw, false),
-            ];
-            for (icon, action, active) in items {
-                if icons::button(ui, icon, &format!("{}  ({})", action.label(), km.hint(action)), active, accent).clicked() {
-                    f.cmds.push(Command::Action(action));
-                }
-            }
-            ui.add_space(6.0);
-            if icons::button(ui, Icon::Pin, if f.pinned { "Unpin from top" } else { "Pin on top of other windows" }, f.pinned, accent).clicked() {
-                f.cmds.push(Command::TogglePin);
-            }
-            if f.can_fit_window && !f.fullscreen {
-                if icons::button(ui, Icon::FitWindow, "Fit window to image", false, accent).clicked() {
-                    f.cmds.push(Command::FitWindowToImage);
+            let keep = right.len() - hidden_right;
+            for item in right.iter().take(keep) {
+                if icons::button(ui, item.icon, &item.tip, item.active, accent).clicked() {
+                    f.cmds.push(item.cmd.clone());
                 }
             }
         });
     });
+
+    if toggle_menu {
+        st.menu_open = !st.menu_open;
+    }
+    if !compact {
+        st.menu_open = false;
+    }
+
+    // The overflow menu: everything that no longer fits, stacked vertically, scrollable.
+    if st.menu_open {
+        let Some(b) = burger else { return };
+        let max_h = (screen.height() - BAR_H - 24.0).max(80.0);
+        let keep = right.len() - hidden_right;
+        let recent = f.settings.recent.clone();
+        let resp = egui::Area::new(Id::new("top_menu")).order(Order::Foreground).fixed_pos(pos2(b.left(), b.bottom() + 6.0)).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_min_width(210.0);
+                egui::ScrollArea::vertical().max_height(max_h).auto_shrink([true, true]).show(ui, |ui| {
+                    let mut chosen: Option<Command> = None;
+                    if menu_row(ui, Icon::Image, &format!("Open image  ({})", km.hint(Action::Open)), false, accent) {
+                        chosen = Some(Command::Action(Action::Open));
+                    }
+                    if menu_row(ui, Icon::Folder, &format!("Open folder  ({})", km.hint(Action::OpenFolder)), false, accent) {
+                        chosen = Some(Command::Action(Action::OpenFolder));
+                    }
+                    egui::CollapsingHeader::new("Recent").id_salt("menu_recent").show(ui, |ui| {
+                        if recent.is_empty() {
+                            ui.label("Nothing yet");
+                        }
+                        for p in &recent {
+                            let label = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            if ui.button(label).on_hover_text(p.display().to_string()).clicked() {
+                                chosen = Some(Command::OpenPath(p.clone()));
+                            }
+                        }
+                    });
+                    if hidden_right > 0 {
+                        ui.separator();
+                    }
+                    // Hidden right-hand items, in the order they appear on the bar (left to right).
+                    for item in right.iter().skip(keep).rev() {
+                        if menu_row(ui, item.icon, &item.label, item.active, accent) {
+                            chosen = Some(item.cmd.clone());
+                        }
+                    }
+                    if let Some(c) = chosen {
+                        f.cmds.push(c);
+                        st.menu_open = false;
+                    }
+                });
+            });
+        });
+        // Click anywhere else closes it.
+        let clicked_outside = ctx.input(|i| i.pointer.any_pressed())
+            && ctx.input(|i| i.pointer.interact_pos()).map_or(false, |p| !resp.response.rect.contains(p) && !b.contains(p));
+        if clicked_outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            st.menu_open = false;
+        }
+    }
+}
+
+/// A full-width menu row with an icon and a label. Returns true when clicked.
+fn menu_row(ui: &mut egui::Ui, icon: Icon, label: &str, active: bool, accent: Color32) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(210.0), 32.0), Sense::click());
+    if resp.hovered() || active {
+        let fill = if active { accent.gamma_multiply(0.30) } else { Color32::from_white_alpha(22) };
+        ui.painter().rect_filled(rect, 6.0, fill);
+    }
+    let base = ui.visuals().text_color();
+    let color = if active { accent } else { base };
+    icons::paint(ui.painter(), Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(20.0, 20.0)), icon, color);
+    ui.painter().text(rect.left_center() + vec2(38.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
+    resp.clicked()
 }
 
 fn side_arrows(ctx: &Context, f: &mut FrameCtx, screen: Rect, alpha: f32) {
@@ -323,16 +447,17 @@ fn bottom_bar(ctx: &Context, st: &mut UiState, f: &mut FrameCtx, screen: Rect, a
     let fill = theme::bar_fill(f.settings);
     let show_strip = f.settings.show_thumbnails && f.viewer.folder.len() > 0;
     let height = BAR_H - 12.0 + if show_strip { STRIP_H } else { 0.0 };
-    let text = f.viewer.shown.as_ref().map(|img| {
+    // Info pieces in order of importance; the last ones are dropped when space runs out.
+    let parts: Option<Vec<String>> = f.viewer.shown.as_ref().map(|img| {
         let m = &img.meta;
-        let mut s = format!("{} × {}  ·  {}  ·  {}", m.width, m.height, human_bytes(m.file_size), m.format);
+        let mut v = vec![format!("{} × {}", m.width, m.height), m.format.to_string(), human_bytes(m.file_size)];
         if m.frames > 1 {
-            s.push_str(&format!("  ·  {} frames", m.frames));
+            v.push(format!("{} frames", m.frames));
         }
         if m.reduced {
-            s.push_str("  ·  reduced preview");
+            v.push("reduced preview".to_string());
         }
-        s
+        v
     });
     let zoom = (f.viewer.view.zoom * 100.0).round();
     let counter = if f.viewer.folder.len() > 0 { format!("{} / {}", f.viewer.folder.index() + 1, f.viewer.folder.len()) } else { String::new() };
@@ -345,24 +470,54 @@ fn bottom_bar(ctx: &Context, st: &mut UiState, f: &mut FrameCtx, screen: Rect, a
         ui.painter().rect_filled(rect, 0.0, fill);
         let info_rect = Rect::from_min_size(pos2(rect.left(), rect.bottom() - (BAR_H - 12.0)), vec2(rect.width(), BAR_H - 12.0));
         let text_color = ui.visuals().text_color();
-        ui.painter().text(info_rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, &counter, FontId::proportional(13.0), text_color);
-        if let Some(t) = &text {
-            let galley_pos = info_rect.center();
-            ui.painter().text(galley_pos, Align2::CENTER_CENTER, t, FontId::proportional(13.0), text_color.gamma_multiply(0.85));
-            if !exif.is_empty() {
-                let r = Rect::from_center_size(galley_pos, vec2(rect.width() * 0.5, info_rect.height()));
-                let resp = ui.interact(r, Id::new("info_hover"), Sense::hover());
-                resp.on_hover_ui(|ui| {
-                    for (k, v) in &exif {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(k).weak());
-                            ui.label(v);
-                        });
-                    }
-                });
+        let font = FontId::proportional(13.0);
+        let zoom_text = format!("{zoom}%");
+        let left_end = {
+            let g = ui.painter().layout_no_wrap(counter.clone(), font.clone(), text_color);
+            ui.painter().galley(info_rect.left_center() + vec2(16.0, -g.size().y / 2.0), g.clone(), text_color);
+            info_rect.left() + 16.0 + g.size().x
+        };
+        let right_start = {
+            let g = ui.painter().layout_no_wrap(zoom_text, font.clone(), text_color);
+            let x = info_rect.right() - 16.0 - g.size().x;
+            ui.painter().galley(pos2(x, info_rect.center().y - g.size().y / 2.0), g, text_color);
+            x
+        };
+        // The file information lives between the counter and the zoom; it never overlaps them.
+        if let Some(parts) = &parts {
+            let gap = 20.0;
+            let (lo, hi) = (left_end + gap, right_start - gap);
+            let avail = hi - lo;
+            let color = text_color.gamma_multiply(0.85);
+            let mut n = parts.len();
+            let mut galley = None;
+            while n >= 1 {
+                let g = ui.painter().layout_no_wrap(parts[..n].join("  ·  "), font.clone(), color);
+                if g.size().x <= avail {
+                    galley = Some(g);
+                    break;
+                }
+                n -= 1;
+            }
+            if let Some(g) = galley {
+                // Centred on the bar when it fits there, otherwise pushed into the free space.
+                let w = g.size().x;
+                let x = (info_rect.center().x - w / 2.0).clamp(lo, (hi - w).max(lo));
+                let r = Rect::from_min_size(pos2(x, info_rect.center().y - g.size().y / 2.0), g.size());
+                ui.painter().galley(r.min, g, color);
+                if !exif.is_empty() {
+                    let resp = ui.interact(r.expand2(vec2(8.0, 8.0)), Id::new("info_hover"), Sense::hover());
+                    resp.on_hover_ui(|ui| {
+                        for (k, v) in &exif {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(k).weak());
+                                ui.label(v);
+                            });
+                        }
+                    });
+                }
             }
         }
-        ui.painter().text(info_rect.right_center() - vec2(16.0, 0.0), Align2::RIGHT_CENTER, format!("{zoom}%"), FontId::proportional(13.0), text_color);
 
         if show_strip {
             let strip = Rect::from_min_size(rect.min, vec2(rect.width(), STRIP_H));

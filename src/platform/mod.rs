@@ -44,6 +44,17 @@ pub fn system_ui_font() -> Option<Vec<u8>> {
     None
 }
 
+/// Usable desktop area (monitor minus taskbar) as (left, top, right, bottom) in physical
+/// pixels, when the platform can tell. Only the primary monitor is covered.
+pub fn work_area() -> Option<(i32, i32, i32, i32)> {
+    #[cfg(windows)]
+    {
+        return windows::work_area();
+    }
+    #[cfg(not(windows))]
+    None
+}
+
 /// Move a file to the Recycle Bin using the system's standard confirmation dialog.
 /// `Ok(true)` = deleted, `Ok(false)` = the user cancelled.
 pub fn delete_to_recycle_bin(window: &Window, path: &std::path::Path) -> Result<bool, String> {

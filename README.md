@@ -6,11 +6,11 @@
 
 **A fast, GPU-accelerated image viewer for Windows. Press `Tab` and everything disappears. Only the photograph remains.**
 
-[![Release](https://img.shields.io/github/v/release/YOUR-USERNAME/luma?style=for-the-badge&color=e0457b)](https://github.com/YOUR-USERNAME/luma/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/YOUR-USERNAME/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/YOUR-USERNAME/luma/releases)
+[![Release](https://img.shields.io/github/v/release/Dreamer4/luma?style=for-the-badge&color=e0457b)](https://github.com/Dreamer4/luma/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Dreamer4/luma/total?style=for-the-badge&color=6c5ce7)](https://github.com/Dreamer4/luma/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows11&logoColor=white)](#install)
 [![Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black)](https://www.rust-lang.org)
-[![License](https://img.shields.io/github/license/YOUR-USERNAME/luma?style=for-the-badge&color=3fb950)](LICENSE)
+[![License](https://img.shields.io/github/license/Dreamer4/luma?style=for-the-badge&color=3fb950)](LICENSE)
 
 <img src="docs/banner.png" alt="Luma banner" width="100%">
 
@@ -31,7 +31,7 @@
 
 ## Install
 
-**Download** the latest build from the [Releases page](https://github.com/YOUR-USERNAME/luma/releases/latest):
+**Download** the latest build from the [Releases page](https://github.com/Dreamer4/luma/releases/latest):
 
 - `Luma-setup.exe`: Windows x64 installer with file associations
 - `Luma-portable-win64.zip`: portable build, unzip and run `Luma.exe`
@@ -52,7 +52,7 @@ Or build it yourself, see [Build](#build).
 - [x] In Pure mode, faint minimise / maximise / close buttons fade in when you move the mouse and turn solid under the pointer
 - [x] Pure mode keeps your image the same size when you enter it, and you can still drag, resize from any edge or press `Esc` to close
 - [x] The window opens at up to 90% of the screen, shaped to the image's aspect ratio
-- [x] "Fit window to image" toolbar button reshapes the window to the image (original size, or as large as fits 90% of the screen)
+- [x] "Fit window to image" toolbar button wraps the window around the image exactly as shown (zoom and pan included), stopping at the screen edges
 - [x] Cursor-centred zoom, pan, fit window / width / height, 100%, rotate and flip
 - [x] Smooth, GPU-rendered scaling (bicubic zoom-in, trilinear + anisotropic zoom-out)
 - [x] Transparency checkerboard, EXIF orientation and ICC to sRGB colour conversion
@@ -66,11 +66,13 @@ Or build it yourself, see [Build](#build).
 - [x] `Delete` moves the current image to the Recycle Bin and shows the next one
 - [x] Folder order that matches File Explorer; other sort orders in Settings
 - [x] Preloading of neighbouring images for instant navigation
+- [x] Responsive toolbar: when the window gets narrow, buttons that no longer fit move into a burger menu (scrollable)
 - [x] Smooth, animated thumbnail strip with mouse-wheel scrolling and hover / selection effects
 - [x] Drag and drop files or folders
 
 ### Performance
 - [x] wgpu on DX12, Vulkan or OpenGL, with automatic fallback
+- [x] The first image is decoded while the window and GPU start up, and large images use all CPU cores
 - [x] Two-tier cache: decoded images in RAM and textures on the GPU
 - [x] Zero CPU use while idle
 
@@ -96,7 +98,8 @@ All shortcuts can be changed in **Settings → Keyboard**.
 | `F` / `Shift+F` | Flip horizontal / vertical | `T` | Thumbnail browser |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open image / folder | `Ctrl+,` | Settings |
 | `F5` | Reload folder | `Ctrl+Q` / `Ctrl+W` | Quit |
-| `Delete` | Move image to Recycle Bin | | |
+| `Delete` | Move image to Recycle Bin | `P` | Pin on top |
+| `Ctrl+0` | Fit window to image | | |
 
 Mouse: wheel zooms, drag pans (or moves the window when the image fits), double-click toggles fullscreen, middle-click toggles fit / 100%.
 

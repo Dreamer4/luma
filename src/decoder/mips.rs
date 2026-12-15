@@ -1,14 +1,49 @@
 //! Alpha premultiplication and CPU mip-chain generation (2x2 box filter).
 
 pub fn premultiply(rgba: &mut [u8]) {
-    for px in rgba.chunks_exact_mut(4) {
-        let a = px[3] as u32;
-        if a != 255 {
-            px[0] = ((px[0] as u32 * a + 127) / 255) as u8;
-            px[1] = ((px[1] as u32 * a + 127) / 255) as u8;
-            px[2] = ((px[2] as u32 * a + 127) / 255) as u8;
+    fn run(part: &mut [u8]) {
+        for px in part.chunks_exact_mut(4) {
+            let a = px[3] as u32;
+            if a != 255 {
+                px[0] = ((px[0] as u32 * a + 127) / 255) as u8;
+                px[1] = ((px[1] as u32 * a + 127) / 255) as u8;
+                px[2] = ((px[2] as u32 * a + 127) / 255) as u8;
+            }
         }
     }
+    parallel_chunks(rgba, run);
+}
+
+/// Run `f` over 4-byte-aligned parts of `data`, on several threads when it is large.
+pub fn parallel_chunks(data: &mut [u8], f: fn(&mut [u8])) {
+    if data.len() < (1 << 22) {
+        return f(data);
+    }
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8);
+    let part = (data.len() / threads).next_multiple_of(4).max(4);
+    std::thread::scope(|scope| {
+        for chunk in data.chunks_mut(part) {
+            scope.spawn(move || f(chunk));
+        }
+    });
+}
+
+/// RGB8 -> RGBA8 (opaque), multithreaded; the `image` crate's conversion is single-threaded.
+pub fn rgb_to_rgba(rgb: &[u8], pixels: usize) -> Vec<u8> {
+    let mut out = vec![255u8; pixels * 4];
+    let threads = if pixels < (1 << 20) { 1 } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8) };
+    let per = pixels.div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        for (i, dst) in out.chunks_mut(per * 4).enumerate() {
+            let src = &rgb[i * per * 3..];
+            scope.spawn(move || {
+                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(3)) {
+                    d[..3].copy_from_slice(s);
+                }
+            });
+        }
+    });
+    out
 }
 
 /// Area-average (box) downscale of premultiplied RGBA8, multithreaded. Much faster than a
@@ -77,20 +112,36 @@ pub fn build_mips(base: Vec<u8>, w: u32, h: u32) -> Vec<Vec<u8>> {
         let nh = (ch / 2).max(1);
         let prev = levels.last().unwrap();
         let mut next = vec![0u8; (nw * nh * 4) as usize];
-        for y in 0..nh {
-            let y0 = (y * 2).min(ch - 1);
-            let y1 = (y * 2 + 1).min(ch - 1);
-            for x in 0..nw {
-                let x0 = (x * 2).min(cw - 1);
-                let x1 = (x * 2 + 1).min(cw - 1);
-                let idx = |xx: u32, yy: u32| ((yy * cw + xx) * 4) as usize;
-                let (a, b, c, d) = (idx(x0, y0), idx(x1, y0), idx(x0, y1), idx(x1, y1));
-                let o = ((y * nw + x) * 4) as usize;
-                for k in 0..4 {
-                    let s = prev[a + k] as u32 + prev[b + k] as u32 + prev[c + k] as u32 + prev[d + k] as u32;
-                    next[o + k] = ((s + 2) / 4) as u8;
+        let reduce_rows = |first_row: u32, out: &mut [u8]| {
+            for (r, dst_row) in out.chunks_exact_mut((nw * 4) as usize).enumerate() {
+                let y = first_row + r as u32;
+                let y0 = (y * 2).min(ch - 1);
+                let y1 = (y * 2 + 1).min(ch - 1);
+                for x in 0..nw {
+                    let x0 = (x * 2).min(cw - 1);
+                    let x1 = (x * 2 + 1).min(cw - 1);
+                    let idx = |xx: u32, yy: u32| ((yy * cw + xx) * 4) as usize;
+                    let (a, b, c, d) = (idx(x0, y0), idx(x1, y0), idx(x0, y1), idx(x1, y1));
+                    let o = (x * 4) as usize;
+                    for k in 0..4 {
+                        let s = prev[a + k] as u32 + prev[b + k] as u32 + prev[c + k] as u32 + prev[d + k] as u32;
+                        dst_row[o + k] = ((s + 2) / 4) as u8;
+                    }
                 }
             }
+        };
+        // Big levels are split into bands of rows and filtered on several threads.
+        if (nw as usize) * (nh as usize) >= 1 << 18 {
+            let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8) as u32;
+            let rows_per = nh.div_ceil(threads).max(1);
+            std::thread::scope(|scope| {
+                for (i, chunk) in next.chunks_mut((rows_per * nw * 4) as usize).enumerate() {
+                    let f = &reduce_rows;
+                    scope.spawn(move || f(i as u32 * rows_per, chunk));
+                }
+            });
+        } else {
+            reduce_rows(0, &mut next);
         }
         levels.push(next);
         cw = nw;

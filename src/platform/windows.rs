@@ -113,3 +113,26 @@ pub fn delete_to_recycle_bin(window: &Window, path: &std::path::Path) -> Result<
     }
     Ok(true)
 }
+
+#[repr(C)]
+#[derive(Default)]
+struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn SystemParametersInfoW(action: u32, param: u32, pv: *mut c_void, win_ini: u32) -> i32;
+}
+
+const SPI_GETWORKAREA: u32 = 0x0030;
+
+/// Primary monitor's work area (excludes the taskbar).
+pub fn work_area() -> Option<(i32, i32, i32, i32)> {
+    let mut r = Rect::default();
+    let ok = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut Rect as *mut c_void, 0) };
+    (ok != 0 && r.right > r.left && r.bottom > r.top).then_some((r.left, r.top, r.right, r.bottom))
+}

@@ -13,6 +13,7 @@ pub enum Icon {
     Fit,
     FitWindow,
     Pin,
+    Menu,
     Actual,
     Grid,
     Fullscreen,
@@ -69,6 +70,11 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
             line(&[(9.0, 20.0), (4.0, 20.0), (4.0, 15.0)]);
             p.rect_stroke(Rect::from_two_pos(pt(8.5, 8.5), pt(15.5, 15.5)), 1.0 * s, stroke, StrokeKind::Middle);
+        }
+        Icon::Menu => {
+            line(&[(4.0, 7.0), (20.0, 7.0)]);
+            line(&[(4.0, 12.0), (20.0, 12.0)]);
+            line(&[(4.0, 17.0), (20.0, 17.0)]);
         }
         Icon::Pin => {
             closed(&[(9.0, 3.5), (15.0, 3.5), (15.0, 9.0), (18.0, 13.0), (6.0, 13.0), (9.0, 9.0)]);

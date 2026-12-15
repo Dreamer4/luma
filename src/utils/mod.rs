@@ -93,3 +93,15 @@ mod tests {
         assert_eq!(human_bytes(5 * 1024 * 1024), "5.0 MB");
     }
 }
+
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Call once at process start.
+pub fn mark_start() {
+    let _ = START.set(std::time::Instant::now());
+}
+
+/// Milliseconds since process start, for startup timing logs.
+pub fn ms_since_start() -> u128 {
+    START.get().map(|t| t.elapsed().as_millis()).unwrap_or(0)
+}

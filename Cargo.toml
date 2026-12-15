@@ -1,6 +1,6 @@
 [package]
 name = "luma"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 description = "Luma - a fast, minimalist, GPU-accelerated image viewer with a Pure Image Mode"
 license = "MIT"

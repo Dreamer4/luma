@@ -32,6 +32,7 @@ pub struct Viewer {
     loader: JobPool<Result<Decoded, String>>,
     limits: Arc<Mutex<DecodeLimits>>,
     anim: Option<Anim>,
+    max_side: u32,
     /// Set when a new image has just been swapped in (app resizes window / title).
     pub just_changed: bool,
 }
@@ -58,8 +59,23 @@ impl Viewer {
             loader: JobPool::new("decode", threads.max(2), wake, work),
             limits,
             anim: None,
+            max_side: u32::MAX,
             just_changed: false,
         }
+    }
+
+    /// Start decoding the first image right away, in parallel with window and GPU start-up.
+    /// The texture size limit is not known yet, so assume the common 16384 and discard the
+    /// result later if the GPU turns out to support less (see `tick`).
+    pub fn prefetch(&self, path: &Path, settings: &Settings) {
+        if path.is_file() {
+            self.set_limits(16384, settings);
+            self.loader.set_jobs(vec![(path.to_path_buf(), 0)]);
+        }
+    }
+
+    pub fn set_texture_limit(&mut self, max_side: u32) {
+        self.max_side = max_side;
     }
 
     pub fn set_limits(&self, max_side: u32, settings: &Settings) {
@@ -177,6 +193,13 @@ impl Viewer {
         let had_results = !results.is_empty();
         for (path, res) in results {
             match res {
+                Ok(img) if img.tex_width > self.max_side || img.tex_height > self.max_side => {
+                    // Decoded for a larger texture limit than this GPU has: decode again.
+                    tracing::debug!("discarding oversize prefetch {}", path.display());
+                    if self.wanted.as_deref() == Some(path.as_path()) {
+                        self.schedule(gpu, device, settings);
+                    }
+                }
                 Ok(img) => {
                     let img = Arc::new(img);
                     self.ram.insert(path.clone(), img.clone());

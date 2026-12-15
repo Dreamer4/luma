@@ -35,6 +35,7 @@ fn init_logging() {
 }
 
 fn main() {
+    utils::mark_start();
     init_logging();
     let initial = std::env::args_os().skip(1).map(std::path::PathBuf::from).find(|p| p.exists());
     let event_loop = match EventLoop::<app::UserEvent>::with_user_event().build() {

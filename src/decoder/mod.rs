@@ -57,6 +57,7 @@ impl DecodeLimits {
 pub fn decode(path: &Path, limits: &DecodeLimits) -> Result<Decoded, String> {
     let started = std::time::Instant::now();
     let bytes = std::fs::read(path).map_err(|e| format!("Cannot read file: {e}"))?;
+    tracing::debug!("stage: read {:?}", started.elapsed());
     let md = std::fs::metadata(path).ok();
     let file_size = bytes.len() as u64;
     let modified = md.and_then(|m| m.modified().ok());
@@ -87,8 +88,9 @@ pub fn decode(path: &Path, limits: &DecodeLimits) -> Result<Decoded, String> {
     } else {
         decode_raster(&bytes, limits, meta)?
     };
-    tracing::debug!(
-        "decoded {} ({}x{}, {:.1} MB) in {:?}",
+    tracing::info!(
+        "[{} ms] decoded {} ({}x{}, {:.1} MB) in {:?}",
+        crate::utils::ms_since_start(),
         path.display(),
         decoded.meta.width,
         decoded.meta.height,
@@ -167,8 +169,12 @@ fn decode_raster(bytes: &[u8], limits: &DecodeLimits, mut meta: ImageMeta) -> Re
     decoder.set_limits(image_limits()).map_err(|e| e.to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let icc = decoder.icc_profile().ok().flatten();
+    let t_dec = std::time::Instant::now();
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    tracing::debug!("stage: jpeg/png decode {:?}", t_dec.elapsed());
+    let t_o = std::time::Instant::now();
     img.apply_orientation(orientation);
+    tracing::debug!("stage: orient {:?}", t_o.elapsed());
     finish_still(img, icc, limits, meta)
 }
 
@@ -178,27 +184,43 @@ fn finish_still(
     limits: &DecodeLimits,
     mut meta: ImageMeta,
 ) -> Result<Decoded, String> {
-    let mut rgba = img.into_rgba8();
+    let t_f = std::time::Instant::now();
+    let source_has_alpha = img.color().has_alpha();
+    let mut rgba = match img {
+        // Plain photos (JPEG, most PNG/WebP): convert on several threads.
+        DynamicImage::ImageRgb8(rgb) => {
+            let (w, h) = rgb.dimensions();
+            let data = mips::rgb_to_rgba(rgb.as_raw(), (w as usize) * (h as usize));
+            image::RgbaImage::from_raw(w, h, data).ok_or("internal buffer size mismatch")?
+        }
+        other => other.into_rgba8(),
+    };
     if let Some(icc) = icc {
         meta.color_managed = color::to_srgb_in_place(&icc, rgba.as_mut());
     }
+    tracing::debug!("stage: to rgba {:?}", t_f.elapsed());
     let (w, h) = rgba.dimensions();
     meta.width = w;
     meta.height = h;
-    meta.has_alpha = rgba.pixels().any(|p| p.0[3] != 255);
+    meta.has_alpha = source_has_alpha && rgba.pixels().any(|p| p.0[3] != 255);
 
+    tracing::debug!("stage: after alpha scan {:?}", t_f.elapsed());
     let scale = limits.scale_for(w, h);
     let (mut tw, mut th) = (w, h);
     let mut data = rgba.into_raw();
     // Premultiply before resampling so semi-transparent edges average correctly.
-    mips::premultiply(&mut data);
+    if meta.has_alpha {
+        mips::premultiply(&mut data);
+    }
     if scale < 1.0 {
         tw = ((w as f64 * scale).floor() as u32).max(1);
         th = ((h as f64 * scale).floor() as u32).max(1);
         meta.reduced = true;
         data = box_resize(&data, w, h, tw, th);
     }
+    let t_m = std::time::Instant::now();
     let mips = build_mips(data, tw, th);
+    tracing::debug!("stage: mips {:?}", t_m.elapsed());
     Ok(Decoded { meta, tex_width: tw, tex_height: th, content: Content::Still { mips } })
 }
 

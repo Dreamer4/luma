@@ -33,6 +33,8 @@ pub enum Action {
     ToggleThumbnails,
     Refresh,
     Delete,
+    PinOnTop,
+    FitWindowToImage,
     Quit,
 }
 
@@ -62,6 +64,8 @@ impl Action {
         Action::ToggleThumbnails,
         Action::Refresh,
         Action::Delete,
+        Action::PinOnTop,
+        Action::FitWindowToImage,
         Action::Quit,
     ];
 
@@ -92,6 +96,8 @@ impl Action {
             Action::ToggleThumbnails => "ToggleThumbnails",
             Action::Refresh => "Refresh",
             Action::Delete => "Delete",
+            Action::PinOnTop => "PinOnTop",
+            Action::FitWindowToImage => "FitWindowToImage",
             Action::Quit => "Quit",
         }
     }
@@ -122,6 +128,8 @@ impl Action {
             Action::ToggleThumbnails => "Thumbnail browser",
             Action::Refresh => "Reload folder",
             Action::Delete => "Delete image (Recycle Bin)",
+            Action::PinOnTop => "Pin on top of other windows",
+            Action::FitWindowToImage => "Fit window to image",
             Action::Quit => "Quit",
         }
     }
@@ -152,6 +160,8 @@ impl Action {
             Action::ToggleThumbnails => &["T"],
             Action::Refresh => &["F5"],
             Action::Delete => &["Delete"],
+            Action::PinOnTop => &["P"],
+            Action::FitWindowToImage => &["Ctrl+0"],
             Action::Quit => &["Ctrl+Q", "Ctrl+W"],
         }
     }
