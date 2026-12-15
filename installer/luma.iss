@@ -1,6 +1,9 @@
 ; Inno Setup script. Build with: ISCC installer\luma.iss  (after `cargo build --release`)
 #define AppName "Luma"
-#define AppVersion "0.1.0"
+; The release workflow passes the real version (/DAppVersion=x.y.z); this is only a fallback.
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
 
 [Setup]
 AppId={{6F0B5E2C-6A9B-4E3D-9B55-4C1D0A7F1E01}

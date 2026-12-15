@@ -42,7 +42,10 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\luma.iss
+          # Use the version from Cargo.toml so "Installed apps" shows the right number.
+          $version = ((Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value)
+          Write-Host "Installer version: $version"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\luma.iss
 
       - uses: actions/upload-artifact@v5
         with:
