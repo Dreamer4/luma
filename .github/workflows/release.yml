@@ -26,6 +26,15 @@ jobs:
             "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           }
 
+      - name: Use the tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          # v0.1.7 -> 0.1.7, so the exe, About tab, update check and installer all agree.
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$v`"" | Set-Content Cargo.toml -Encoding utf8
+          Select-String -Path Cargo.toml -Pattern '^version' | Select-Object -First 1
+
       - name: Test
         run: cargo test --release
       - name: Build release
