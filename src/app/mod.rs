@@ -397,9 +397,9 @@ impl App {
         }
     }
 
-    fn start_update_check(&mut self) {
+    fn start_update_check(&mut self, delay: Duration) {
         let proxy = self.proxy.clone();
-        crate::update::check_async(self.ui.update.clone(), move || {
+        crate::update::check_async(self.ui.update.clone(), delay, move || {
             let _ = proxy.send_event(UserEvent::Wake);
         });
     }
@@ -554,7 +554,7 @@ impl App {
                 self.mark_dirty();
             }
             Command::FitWindowToImage => self.fit_window_to_view(),
-            Command::CheckUpdate => self.start_update_check(),
+            Command::CheckUpdate => self.start_update_check(Duration::ZERO),
             Command::TogglePin => self.toggle_pin(),
             Command::Minimize => {
                 if let Some(g) = &self.gfx {
@@ -790,7 +790,8 @@ impl ApplicationHandler<UserEvent> for App {
                     self.open_path(p);
                 }
                 if self.settings.check_updates {
-                    self.start_update_check();
+                    // Not during start-up: keep the CPU and network free for the first image.
+                    self.start_update_check(Duration::from_secs(4));
                 }
             }
             Err(e) => {

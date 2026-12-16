@@ -103,6 +103,7 @@ pub fn box_resize(src: &[u8], w: u32, h: u32, nw: u32, nh: u32) -> Vec<u8> {
 }
 
 /// Build the full mip chain; level 0 is `base` itself (moved, not copied).
+#[allow(dead_code)]
 pub fn build_mips(base: Vec<u8>, w: u32, h: u32) -> Vec<Vec<u8>> {
     debug_assert_eq!(base.len(), (w * h * 4) as usize);
     let mut levels = vec![base];

@@ -72,7 +72,7 @@ Or build it yourself, see [Build](#build).
 
 ### Performance
 - [x] wgpu on DX12, Vulkan or OpenGL, with automatic fallback
-- [x] The first image is decoded while the window and GPU start up, and large images use all CPU cores
+- [x] The first image is decoded while the window and GPU start up; large images use all CPU cores and the GPU builds the mip chain
 - [x] Two-tier cache: decoded images in RAM and textures on the GPU
 - [x] Zero CPU use while idle
 

@@ -72,7 +72,7 @@ fn fetch() -> Result<UpdateState, String> {
 }
 
 /// Run a check on a background thread; `wake` is called when the result is stored.
-pub fn check_async(state: Shared, wake: impl Fn() + Send + 'static) {
+pub fn check_async(state: Shared, delay: std::time::Duration, wake: impl Fn() + Send + 'static) {
     {
         let mut s = state.lock().unwrap();
         if *s == UpdateState::Checking {
@@ -81,6 +81,7 @@ pub fn check_async(state: Shared, wake: impl Fn() + Send + 'static) {
         *s = UpdateState::Checking;
     }
     std::thread::spawn(move || {
+        std::thread::sleep(delay);
         let result = fetch().unwrap_or_else(UpdateState::Failed);
         *state.lock().unwrap() = result;
         wake();

@@ -29,7 +29,8 @@ pub struct AnimFrame {
 }
 
 pub enum Content {
-    /// Premultiplied RGBA8 mip chain, level 0 first.
+    /// Premultiplied RGBA8, level 0 first. Normally only level 0 is present and the GPU
+    /// generates the remaining mip levels after upload (see `Decoded::mip_count`).
     Still { mips: Vec<Vec<u8>> },
     Animated { frames: Vec<AnimFrame> },
 }
@@ -52,7 +53,9 @@ impl Decoded {
 
     pub fn mip_count(&self) -> u32 {
         match &self.content {
-            Content::Still { mips } => mips.len() as u32,
+            Content::Still { mips } if mips.len() > 1 => mips.len() as u32,
+            // Only the base level is stored: the GPU builds the full chain.
+            Content::Still { .. } => 32 - self.tex_width.max(self.tex_height).max(1).leading_zeros(),
             Content::Animated { .. } => 1,
         }
     }

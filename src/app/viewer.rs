@@ -157,7 +157,13 @@ impl Viewer {
         }
         // Memory-aware: do not preload when the RAM cache is nearly full.
         let room = (self.ram.bytes() as f64) < self.ram.budget() as f64 * 0.85;
+        // While the very first image is still decoding, give it every core and all the memory
+        // bandwidth: neighbours are queued as soon as it has arrived.
+        let first_load = self.shown.is_none() && !self.ram.contains(&cur);
         for (i, p) in neighbours.iter().enumerate() {
+            if first_load {
+                break;
+            }
             if let Some(img) = self.ram.get(p) {
                 // Keep the nearest neighbours resident on the GPU for instant switching.
                 if i < 2 && !gpu.contains(p) {
@@ -221,7 +227,7 @@ impl Viewer {
         if had_results {
             self.schedule(gpu, device, settings);
         }
-        gpu.pump_uploads(queue);
+        gpu.pump_uploads(device, queue);
 
         if let Some(w) = self.wanted.clone() {
             let shown_is_w = self.shown.as_ref().map(|s| s.meta.path == w).unwrap_or(false);

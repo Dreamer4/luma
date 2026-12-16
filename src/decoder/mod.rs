@@ -13,6 +13,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::time::Duration;
 
+#[allow(unused_imports)]
 pub use mips::build_mips;
 use mips::box_resize;
 
@@ -218,9 +219,8 @@ fn finish_still(
         meta.reduced = true;
         data = box_resize(&data, w, h, tw, th);
     }
-    let t_m = std::time::Instant::now();
-    let mips = build_mips(data, tw, th);
-    tracing::debug!("stage: mips {:?}", t_m.elapsed());
+    // Only the base level is kept; the GPU generates the mip chain after upload.
+    let mips = vec![data];
     Ok(Decoded { meta, tex_width: tw, tex_height: th, content: Content::Still { mips } })
 }
 
@@ -348,7 +348,7 @@ fn decode_svg(bytes: &[u8], path: &Path, limits: &DecodeLimits, mut meta: ImageM
     let mut pixmap = tiny_skia::Pixmap::new(tw, th).ok_or("SVG: invalid size")?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(tw as f32 / nw, th as f32 / nh), &mut pixmap.as_mut());
     // tiny-skia pixmaps are already premultiplied RGBA.
-    let mips = build_mips(pixmap.take(), tw, th);
+    let mips = vec![pixmap.take()];
     Ok(Decoded { meta, tex_width: tw, tex_height: th, content: Content::Still { mips } })
 }
 
@@ -454,9 +454,9 @@ mod tests {
         assert_eq!((out.meta.width, out.meta.height), (64, 32));
         assert!(out.meta.has_alpha);
         let Content::Still { mips } = &out.content else { panic!() };
-        assert_eq!(mips.len(), 7); // 64 -> 1
+        assert_eq!(mips.len(), 1); // the GPU builds the other levels
+        assert_eq!(out.mip_count(), 7); // 64 -> 1
         assert_eq!(mips[0][0..4], [128, 0, 0, 128]); // premultiplied
-        assert_eq!(mips.last().unwrap().len(), 4);
         let _ = std::fs::remove_dir_all(&d);
     }
 

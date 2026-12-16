@@ -49,6 +49,9 @@ pub struct ImageRenderer {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     linear: wgpu::Sampler,
+    mip_pipeline: wgpu::RenderPipeline,
+    mip_layout: wgpu::BindGroupLayout,
+    mip_sampler: wgpu::Sampler,
     images: HashMap<PathBuf, GpuImage>,
     tick: u64,
     bytes: usize,
@@ -135,7 +138,8 @@ impl ImageRenderer {
             anisotropy_clamp: 8,
             ..Default::default()
         });
-        Self { pipeline, layout, linear, images: HashMap::new(), tick: 0, bytes: 0, budget: budget_bytes }
+        let (mip_pipeline, mip_layout, mip_sampler) = create_mip_pipeline(device);
+        Self { pipeline, layout, linear, mip_pipeline, mip_layout, mip_sampler, images: HashMap::new(), tick: 0, bytes: 0, budget: budget_bytes }
     }
 
     pub fn set_budget(&mut self, bytes: usize) {
@@ -184,7 +188,7 @@ impl ImageRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -203,11 +207,12 @@ impl ImageRenderer {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.linear) },
             ],
         });
-        let bytes = decoded.byte_size().min(match &decoded.content {
+        let bytes = match &decoded.content {
             // Animated images only keep one frame resident on the GPU.
             Content::Animated { .. } => (w as usize) * (h as usize) * 4,
-            Content::Still { .. } => usize::MAX,
-        });
+            // Base level plus the generated chain (about one third more).
+            Content::Still { .. } => (w as usize) * (h as usize) * 4 * 4 / 3,
+        };
         self.tick += 1;
         self.bytes += bytes;
         self.images.insert(
@@ -225,7 +230,7 @@ impl ImageRenderer {
     }
 
     /// Stream pending pixel data to the GPU, bounded per call. Returns true if work remains.
-    pub fn pump_uploads(&mut self, queue: &wgpu::Queue) -> bool {
+    pub fn pump_uploads(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         let mut budget = UPLOAD_BYTES_PER_FRAME;
         // Most recently requested images first (the one the user is waiting for).
         let mut keys: Vec<_> = self
@@ -266,6 +271,10 @@ impl ImageRenderer {
                     }
                     if up.level >= mips.len() {
                         img.upload = None;
+                        let total = decoded.mip_count() as usize;
+                        if total > mips.len() {
+                            generate_mips(device, queue, &self.mip_pipeline, &self.mip_layout, &self.mip_sampler, &img.texture, total as u32);
+                        }
                     }
                 }
             }
@@ -381,4 +390,110 @@ impl CallbackTrait for ImageCallback {
         pass.set_bind_group(0, &img.bind_group, &[]);
         pass.draw(0..4, 0..1);
     }
+}
+
+fn create_mip_pipeline(device: &wgpu::Device) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler) {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("luma mip shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("mips.wgsl").into()),
+    });
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("luma mip layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("luma mip pipeline layout"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("luma mip pipeline"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8Unorm, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("luma mip sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    (pipeline, layout, sampler)
+}
+
+/// Fill mip levels 1..count from level 0 on the GPU (one tiny render pass per level).
+fn generate_mips(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pipeline: &wgpu::RenderPipeline,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    texture: &wgpu::Texture,
+    count: u32,
+) {
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("luma mips") });
+    for level in 1..count {
+        let view_of = |l: u32| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: l,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let (src, dst) = (view_of(level - 1), view_of(level));
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("luma mip bind group"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("luma mip pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &dst,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    queue.submit([encoder.finish()]);
 }
